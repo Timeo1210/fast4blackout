@@ -1,8 +1,12 @@
 // app/routes/index.tsx
 import * as fs from "node:fs";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
+import { signOut } from "@/services/auth.api";
+import { useQueryClient } from "@tanstack/react-query";
+import { LogOut } from "lucide-react";
+import { useAuthenticatedUser, useAuthentification } from "@/services/queries";
 
 const filePath = "count.txt";
 
@@ -33,6 +37,14 @@ export const Route = createFileRoute("/")({
 function Home() {
   const router = useRouter();
   const state = Route.useLoaderData();
+  const queryClient = useQueryClient();
+  const { data } = useAuthentification();
+
+  const handleLogout = async () => {
+    await signOut();
+    queryClient.resetQueries();
+    router.invalidate();
+  };
 
   return (
     <div className="flex flex-col items-center justify-center h-screen">
@@ -50,6 +62,22 @@ function Home() {
         <div>HELLO</div>
         <div>WORLD</div>
         <div>AGAIN</div>
+        <div>{data.isAuthenticated && data.user.meta.display_name}</div>
+      </div>
+      <div>
+        {data.isAuthenticated && (
+          <Button onClick={handleLogout}>
+            <LogOut className="mr-2 h-4 w-4" />
+            <span>Log out</span>
+          </Button>
+        )}
+        {!data.isAuthenticated && (
+          <Button>
+            <Link to="/sign-in">
+              <span>Sign in</span>
+            </Link>
+          </Button>
+        )}
       </div>
     </div>
   );

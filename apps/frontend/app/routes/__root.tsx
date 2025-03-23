@@ -1,30 +1,42 @@
 import type { ReactNode } from "react";
 import {
   Outlet,
-  createRootRoute,
   HeadContent,
   Scripts,
+  createRootRouteWithContext,
 } from "@tanstack/react-router";
 import appCss from "../styles/app.css?url";
+import type { QueryClient } from "@tanstack/react-query";
+import { authQueries } from "@/services/queries";
+import { Toaster } from "@/components/ui/sonner";
 
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      {
-        charSet: "utf-8",
-      },
-      {
-        name: "viewport",
-        content: "width=device-width, initial-scale=1",
-      },
-      {
-        title: "TanStack Start Starter",
-      },
-    ],
-    links: [{ rel: "stylesheet", href: appCss }],
-  }),
-  component: RootComponent,
-});
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
+  {
+    beforeLoad: async ({ context }) => {
+      const authState = await context.queryClient.ensureQueryData(
+        authQueries.user()
+      );
+
+      return { authState };
+    },
+    head: () => ({
+      meta: [
+        {
+          charSet: "utf-8",
+        },
+        {
+          name: "viewport",
+          content: "width=device-width, initial-scale=1",
+        },
+        {
+          title: "Fast4Faces",
+        },
+      ],
+      links: [{ rel: "stylesheet", href: appCss }],
+    }),
+    component: RootComponent,
+  }
+);
 
 function RootComponent() {
   return (
@@ -43,6 +55,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
       <body>
         {children}
         <Scripts />
+        <Toaster />
       </body>
     </html>
   );
