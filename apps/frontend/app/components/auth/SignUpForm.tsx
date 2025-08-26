@@ -17,7 +17,8 @@ export const SignUpForm = () => {
       toast.success("You have signed up successfully.");
 
       queryClient.resetQueries(); // TODO: explain this
-      router.invalidate();
+      // router.invalidate();
+      router.navigate({ to: "/on-boarding" });
     },
   });
 

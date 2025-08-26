@@ -6,7 +6,7 @@ export const Route = createFileRoute("/sign-up")({
   component: RouteComponent,
   beforeLoad: async ({ context }: { context: any }) => {
     if (context.authState.isAuthenticated) {
-      throw redirect({ to: "/" });
+      throw redirect({ to: "/dashboard" });
     }
   },
 });

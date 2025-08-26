@@ -6,9 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { signIn } from "@/services/auth.api";
+import { Route } from "@/routes/sign-in";
 
 export const SignInForm = () => {
   const navigate = useNavigate();
+  const search = Route.useSearch();
   const queryClient = useQueryClient();
 
   const signInMutation = useMutation({
@@ -21,7 +23,8 @@ export const SignInForm = () => {
       }
 
       queryClient.resetQueries();
-      navigate({ to: "/" });
+
+      navigate({ to: search.redirect || "/dashboard" });
     },
   });
 

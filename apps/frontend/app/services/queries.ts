@@ -1,6 +1,7 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import type { UseSuspenseQueryResult } from "@tanstack/react-query";
 import { getUser } from "./auth.api";
+import { getAlbums } from "./dashboard.api";
 
 export const authQueries = {
   all: ["auth"],
@@ -23,4 +24,17 @@ export const useAuthenticatedUser = () => {
   }
 
   return authQuery as UseSuspenseQueryResult<typeof authQuery.data>;
+};
+
+export const albumsQueries = {
+  all: ["albums"],
+  albums: () =>
+    queryOptions({
+      queryKey: [...albumsQueries.all],
+      queryFn: () => getAlbums(),
+    }),
+};
+
+export const useAlbums = () => {
+  return useSuspenseQuery(albumsQueries.albums());
 };

@@ -22,7 +22,7 @@ export const SignInSchema = z.object({
 
 export type SignInSchema = z.infer<typeof SignInSchema>;
 
-export type User = { email?: string; meta: UserMeta };
+export type User = { email?: string; id: string; meta: UserMeta };
 
 export type AuthState =
   | {

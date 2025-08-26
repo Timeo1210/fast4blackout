@@ -1,10 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import { SignInForm } from "@/components/auth/SignInForm";
 import { Layout } from "@/components/layout";
 
 export const Route = createFileRoute("/sign-in")({
   component: RouteComponent,
+  beforeLoad: async ({ context, search }: { context: any; search: any }) => {
+    if (context.authState.isAuthenticated) {
+      throw redirect({
+        to: search.redirect || "/dashboard",
+      });
+    }
+  },
 });
 
 function RouteComponent() {

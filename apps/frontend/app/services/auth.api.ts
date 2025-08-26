@@ -1,12 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSupabaseServerClient } from "@/lib/supabase";
-import { SignInSchema, SignUpSchema, UserMetaSchema } from "./auth.schema";
+import { SignInSchema, SignUpSchema } from "./auth.schema";
 import type { AuthState } from "./auth.schema";
+import { redirect } from "@tanstack/react-router";
 
 export const signUp = createServerFn()
   .validator(SignUpSchema)
   .handler(async ({ data }) => {
-    console.log("data", data);
+    console.log("data", data); // TODO: Remove this ligne
     const { data: userData, error } =
       await getSupabaseServerClient().auth.signUp({
         email: data.email,
@@ -19,7 +20,6 @@ export const signUp = createServerFn()
       });
 
     if (error) {
-      console.error("iuehfiwehviehrig");
       console.log(error);
       switch (error.code) {
         case "email_exists":
@@ -67,6 +67,7 @@ export const getUser = createServerFn().handler<AuthState>(async () => {
   return {
     isAuthenticated: true,
     user: {
+      id: data.user.id,
       email: data.user.email,
       meta: {
         display_name: data.user.user_metadata.display_name,
@@ -74,3 +75,14 @@ export const getUser = createServerFn().handler<AuthState>(async () => {
     },
   };
 });
+
+export const beforeLoadAuth =
+  (fallback: string) =>
+  async ({ context }: { context: any }) => {
+    if (!context.authState.isAuthenticated) {
+      throw redirect({
+        to: "/sign-in",
+        search: { redirect: fallback },
+      });
+    }
+  };

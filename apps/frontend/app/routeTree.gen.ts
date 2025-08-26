@@ -13,7 +13,10 @@
 import { Route as rootRoute } from './routes/__root'
 import { Route as SignUpImport } from './routes/sign-up'
 import { Route as SignInImport } from './routes/sign-in'
+import { Route as OnBoardingImport } from './routes/on-boarding'
+import { Route as DashboardImport } from './routes/dashboard'
 import { Route as IndexImport } from './routes/index'
+import { Route as AlbumsAlbumIdImport } from './routes/albums/$albumId'
 
 // Create/Update Routes
 
@@ -29,9 +32,27 @@ const SignInRoute = SignInImport.update({
   getParentRoute: () => rootRoute,
 } as any)
 
+const OnBoardingRoute = OnBoardingImport.update({
+  id: '/on-boarding',
+  path: '/on-boarding',
+  getParentRoute: () => rootRoute,
+} as any)
+
+const DashboardRoute = DashboardImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRoute,
+} as any)
+
 const IndexRoute = IndexImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRoute,
+} as any)
+
+const AlbumsAlbumIdRoute = AlbumsAlbumIdImport.update({
+  id: '/albums/$albumId',
+  path: '/albums/$albumId',
   getParentRoute: () => rootRoute,
 } as any)
 
@@ -44,6 +65,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexImport
+      parentRoute: typeof rootRoute
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardImport
+      parentRoute: typeof rootRoute
+    }
+    '/on-boarding': {
+      id: '/on-boarding'
+      path: '/on-boarding'
+      fullPath: '/on-boarding'
+      preLoaderRoute: typeof OnBoardingImport
       parentRoute: typeof rootRoute
     }
     '/sign-in': {
@@ -60,6 +95,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignUpImport
       parentRoute: typeof rootRoute
     }
+    '/albums/$albumId': {
+      id: '/albums/$albumId'
+      path: '/albums/$albumId'
+      fullPath: '/albums/$albumId'
+      preLoaderRoute: typeof AlbumsAlbumIdImport
+      parentRoute: typeof rootRoute
+    }
   }
 }
 
@@ -67,42 +109,76 @@ declare module '@tanstack/react-router' {
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/on-boarding': typeof OnBoardingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/albums/$albumId': typeof AlbumsAlbumIdRoute
 }
 
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/on-boarding': typeof OnBoardingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/albums/$albumId': typeof AlbumsAlbumIdRoute
 }
 
 export interface FileRoutesById {
   __root__: typeof rootRoute
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/on-boarding': typeof OnBoardingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/albums/$albumId': typeof AlbumsAlbumIdRoute
 }
 
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/sign-in' | '/sign-up'
+  fullPaths:
+    | '/'
+    | '/dashboard'
+    | '/on-boarding'
+    | '/sign-in'
+    | '/sign-up'
+    | '/albums/$albumId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/sign-in' | '/sign-up'
-  id: '__root__' | '/' | '/sign-in' | '/sign-up'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/on-boarding'
+    | '/sign-in'
+    | '/sign-up'
+    | '/albums/$albumId'
+  id:
+    | '__root__'
+    | '/'
+    | '/dashboard'
+    | '/on-boarding'
+    | '/sign-in'
+    | '/sign-up'
+    | '/albums/$albumId'
   fileRoutesById: FileRoutesById
 }
 
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DashboardRoute: typeof DashboardRoute
+  OnBoardingRoute: typeof OnBoardingRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
+  AlbumsAlbumIdRoute: typeof AlbumsAlbumIdRoute
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DashboardRoute: DashboardRoute,
+  OnBoardingRoute: OnBoardingRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
+  AlbumsAlbumIdRoute: AlbumsAlbumIdRoute,
 }
 
 export const routeTree = rootRoute
@@ -116,18 +192,30 @@ export const routeTree = rootRoute
       "filePath": "__root.tsx",
       "children": [
         "/",
+        "/dashboard",
+        "/on-boarding",
         "/sign-in",
-        "/sign-up"
+        "/sign-up",
+        "/albums/$albumId"
       ]
     },
     "/": {
       "filePath": "index.tsx"
+    },
+    "/dashboard": {
+      "filePath": "dashboard.tsx"
+    },
+    "/on-boarding": {
+      "filePath": "on-boarding.tsx"
     },
     "/sign-in": {
       "filePath": "sign-in.tsx"
     },
     "/sign-up": {
       "filePath": "sign-up.tsx"
+    },
+    "/albums/$albumId": {
+      "filePath": "albums/$albumId.tsx"
     }
   }
 }

@@ -1,0 +1,146 @@
+from bs4 import BeautifulSoup
+from app.config.env_config import config
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+import time
+import logging
+import requests
+from fastapi.concurrency import run_in_threadpool
+import httpx
+client = httpx.AsyncClient()
+
+logger = logging.getLogger(__name__)
+
+def _preload_all_images(driver):
+    SCROLLABLE_DIV_CLASSES = "xdt5ytf x193iq5w x6ikm8r x1odjw0f"
+
+    scrollable_div = driver.find_element(By.CSS_SELECTOR, "." + ".".join(SCROLLABLE_DIV_CLASSES.split()))
+
+    SCROLL_PAUSE_TIME = 0.75
+
+    last_height = driver.execute_script("return arguments[0].scrollHeight", scrollable_div)
+
+    cpt = 0
+    while True:
+        # Scroll within the div
+        driver.execute_script("arguments[0].scrollTo(0, arguments[0].scrollHeight);", scrollable_div)
+        time.sleep(SCROLL_PAUSE_TIME)
+        new_height = driver.execute_script("return arguments[0].scrollHeight", scrollable_div)
+
+        if new_height == last_height and cpt == 3:
+            break
+        
+        if new_height != last_height:
+            cpt = 0
+
+        if new_height == last_height:
+            cpt += 1
+            time.sleep(SCROLL_PAUSE_TIME)
+            continue
+
+        last_height = new_height
+
+def get_imgs_from_albums(album_urls: list) -> list:
+    """
+    Extracts image URLs from a list of album URLs.
+    
+    Args:
+        album_urls (list): A list of album URLs to scrape.
+    Returns:
+        list: A list of image URLs found in all albums.
+    """
+    if not album_urls:
+        logger.warning("No album URLs provided for scraping.")
+        return []
+    
+    
+    if not config.SCRAPER_COOKIES:
+        raise ValueError("Scraper cookies are not configured. Please check your environment settings.")
+
+    options = webdriver.ChromeOptions()
+    if config.SCRAPER_HEADLESS:
+        options.add_argument("--headless")  # Run in headless mode
+
+    options.add_argument("--no-sandbox")
+    options.add_argument("--disable-dev-shm-usage")
+
+    options.add_experimental_option(
+        "prefs", {"profile.default_content_setting_values.notifications": 2} # 2 to block notifications, 1 to allow
+    )
+
+    driver = webdriver.Chrome(options=options)
+    
+    driver.set_window_size(2500, 1500)
+    driver.get("https://www.facebook.com/")
+    for cookie in config.SCRAPER_COOKIES:
+        driver.add_cookie(cookie)
+    driver.refresh()
+
+    try:
+        albums_img_urls = []
+        for album_url in album_urls:
+            logger.debug(f"Scraping album: {album_url}")
+            img_urls = _get_imgs_from_album(driver, album_url)
+            albums_img_urls.append(img_urls)
+    except Exception as e:
+        logger.error(f"Error while scraping albums: {e}")
+    finally:
+        driver.quit()
+
+    return albums_img_urls
+
+def _get_imgs_from_album(driver, album_url: str) -> list:
+    """
+    Extracts image URLs from a given album URL.
+    
+    Args:
+        album_url (str): The URL of the album to scrape.
+        
+    Returns:
+        list: A list of image URLs found in the album.
+    """
+    IMG_TAG_CLASS_NAME = "x5yr21d xl1xv1r x10l6tqk x13vifvy xh8yej3"
+    driver.get(album_url)
+    time.sleep(1.5)
+
+    _preload_all_images(driver)
+    htmlContent = driver.page_source
+    soupHtmlTree = BeautifulSoup(htmlContent, features="html.parser")
+
+    imgsDOM = soupHtmlTree.findAll('img', attrs={'class': IMG_TAG_CLASS_NAME})
+
+    imgUrls = [img['src'] for img in imgsDOM if 'src' in img.attrs]
+    driver.quit()
+    logger.debug(f"Found {len(imgUrls)} images in the album {album_url}.")
+    return imgUrls
+
+async def get_imgs_from_albums_async(album_urls: list):
+    """
+    Async extracts image URLs from a list of album URLs.
+    
+    Args:
+        album_urls (list): A list of album URLs to scrape.
+    Returns:
+        list: A list of image URLs found in all albums.
+    """
+    return await run_in_threadpool(get_imgs_from_albums, album_urls)
+
+
+async def get_content_from_img_url(img_url: str) -> bytes:
+    """
+    Fetches the content of an image from a given URL.
+    
+    Args:
+        img_url (str): The URL of the image to fetch.
+        
+    Returns:
+        bytes: The content of the image.
+    """
+    try:
+        response = await client.get(img_url, timeout=10)
+        response.raise_for_status()
+        return response.content
+    except Exception as e:
+        logger.error(f"Error fetching image from {img_url}: {e}")
+        raise e
+
