@@ -10,6 +10,7 @@ test.png
 test*.jpg
 cookies.json
 cookies_*.json
+temp.py
 
 # Logs
 logs

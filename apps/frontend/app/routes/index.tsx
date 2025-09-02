@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { useAuthentification } from "@/services/queries";
 import { Shield, Clock, Users, ChevronRight } from "lucide-react";
+import { SignInWithGoogleButton } from "@/components/auth/SignInWithGoogleButton";
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -91,6 +92,7 @@ function Home() {
                       Se connecter
                     </Link>
                   </div>
+                  <SignInWithGoogleButton />
                 </div>
               ) : (
                 <Button

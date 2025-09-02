@@ -71,7 +71,8 @@ async def scraper_test():
     # imgUrls = get_imgs_from_albums(["https://www.facebook.com/media/set/?set=oa.9796496097053636&type=3"])
     # await update_album_imgs_url(["https://www.facebook.com/media/set/?set=oa.9796496097053636&type=3"])
     # await process_image(img_id="734")
-    await process_album_imgs(album_id="6")
+    # await process_album_imgs(album_id="6")
+    await update_album_imgs_url()
     # await add_album({
     #     "name": "Banquet Terroir",
     #     "album_url": "https://www.facebook.com/media/set/?set=oa.9796496097053636&type=3"

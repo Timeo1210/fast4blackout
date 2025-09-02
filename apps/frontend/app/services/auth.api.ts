@@ -51,6 +51,58 @@ export const signIn = createServerFn()
     }
   });
 
+export const signInWithGoogle = createServerFn().handler(async () => {
+  const supabase = getSupabaseServerClient();
+
+  // Determine the correct callback URL based on environment
+  const isLocalEnv = import.meta.env.MODE === "development";
+  const baseUrl = isLocalEnv
+    ? "http://localhost:3000"
+    : import.meta.env.VITE_APP_URL || "https://yourdomain.com"; // Replace with your production domain
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: `${baseUrl}/auth/callback`,
+    },
+  });
+  console.log("signInWithGoogle data", data);
+  console.log("signInWithGoogle error", error);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (data.url) {
+    throw redirect({ href: data.url }); // Redirect to Google OAuth
+  }
+});
+
+export const signInWithFacebook = createServerFn().handler(async () => {
+  const supabase = getSupabaseServerClient();
+
+  // Determine the correct callback URL based on environment
+  const isLocalEnv = import.meta.env.MODE === "development";
+  const baseUrl = isLocalEnv
+    ? "http://localhost:3000"
+    : import.meta.env.VITE_APP_URL || "https://yourdomain.com"; // Replace with your production domain
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "facebook",
+    options: {
+      redirectTo: `${baseUrl}/auth/callback`,
+    },
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (data.url) {
+    throw redirect({ href: data.url }); // Redirect to Facebook OAuth
+  }
+});
+
 export const signOut = createServerFn().handler(async () => {
   await getSupabaseServerClient().auth.signOut();
 });
@@ -74,6 +126,18 @@ export const getUser = createServerFn().handler<AuthState>(async () => {
       },
     },
   };
+});
+
+export const beforeLoadAuth2 = createServerFn().handler(async () => {
+  // const supabase = getSupabaseServerClient();
+  // const { data } = await supabase.auth.getSession();
+  // console.log(data);
+  // if (!data.session) {
+  //   const signInResponse = await supabase.auth.signInAnonymously(); // creates user with no email
+  //   console.log("signInAnonymously response", signInResponse);
+  //   const response = await supabase.auth.linkIdentity({ provider: "google" });
+  //   console.log("linkIdentity response", response);
+  // }
 });
 
 export const beforeLoadAuth =

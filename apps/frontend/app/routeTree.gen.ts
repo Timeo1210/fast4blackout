@@ -16,6 +16,8 @@ import { Route as SignInImport } from './routes/sign-in'
 import { Route as OnBoardingImport } from './routes/on-boarding'
 import { Route as DashboardImport } from './routes/dashboard'
 import { Route as IndexImport } from './routes/index'
+import { Route as AuthCallbackImport } from './routes/auth/callback'
+import { Route as AuthAuthCodeErrorImport } from './routes/auth/auth-code-error'
 import { Route as AlbumsAlbumIdImport } from './routes/albums/$albumId'
 
 // Create/Update Routes
@@ -47,6 +49,18 @@ const DashboardRoute = DashboardImport.update({
 const IndexRoute = IndexImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRoute,
+} as any)
+
+const AuthCallbackRoute = AuthCallbackImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRoute,
+} as any)
+
+const AuthAuthCodeErrorRoute = AuthAuthCodeErrorImport.update({
+  id: '/auth/auth-code-error',
+  path: '/auth/auth-code-error',
   getParentRoute: () => rootRoute,
 } as any)
 
@@ -102,6 +116,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AlbumsAlbumIdImport
       parentRoute: typeof rootRoute
     }
+    '/auth/auth-code-error': {
+      id: '/auth/auth-code-error'
+      path: '/auth/auth-code-error'
+      fullPath: '/auth/auth-code-error'
+      preLoaderRoute: typeof AuthAuthCodeErrorImport
+      parentRoute: typeof rootRoute
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackImport
+      parentRoute: typeof rootRoute
+    }
   }
 }
 
@@ -114,6 +142,8 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/albums/$albumId': typeof AlbumsAlbumIdRoute
+  '/auth/auth-code-error': typeof AuthAuthCodeErrorRoute
+  '/auth/callback': typeof AuthCallbackRoute
 }
 
 export interface FileRoutesByTo {
@@ -123,6 +153,8 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/albums/$albumId': typeof AlbumsAlbumIdRoute
+  '/auth/auth-code-error': typeof AuthAuthCodeErrorRoute
+  '/auth/callback': typeof AuthCallbackRoute
 }
 
 export interface FileRoutesById {
@@ -133,6 +165,8 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/albums/$albumId': typeof AlbumsAlbumIdRoute
+  '/auth/auth-code-error': typeof AuthAuthCodeErrorRoute
+  '/auth/callback': typeof AuthCallbackRoute
 }
 
 export interface FileRouteTypes {
@@ -144,6 +178,8 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/albums/$albumId'
+    | '/auth/auth-code-error'
+    | '/auth/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -152,6 +188,8 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/albums/$albumId'
+    | '/auth/auth-code-error'
+    | '/auth/callback'
   id:
     | '__root__'
     | '/'
@@ -160,6 +198,8 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/albums/$albumId'
+    | '/auth/auth-code-error'
+    | '/auth/callback'
   fileRoutesById: FileRoutesById
 }
 
@@ -170,6 +210,8 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   AlbumsAlbumIdRoute: typeof AlbumsAlbumIdRoute
+  AuthAuthCodeErrorRoute: typeof AuthAuthCodeErrorRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
 }
 
 const rootRouteChildren: RootRouteChildren = {
@@ -179,6 +221,8 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   AlbumsAlbumIdRoute: AlbumsAlbumIdRoute,
+  AuthAuthCodeErrorRoute: AuthAuthCodeErrorRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
 }
 
 export const routeTree = rootRoute
@@ -196,7 +240,9 @@ export const routeTree = rootRoute
         "/on-boarding",
         "/sign-in",
         "/sign-up",
-        "/albums/$albumId"
+        "/albums/$albumId",
+        "/auth/auth-code-error",
+        "/auth/callback"
       ]
     },
     "/": {
@@ -216,6 +262,12 @@ export const routeTree = rootRoute
     },
     "/albums/$albumId": {
       "filePath": "albums/$albumId.tsx"
+    },
+    "/auth/auth-code-error": {
+      "filePath": "auth/auth-code-error.tsx"
+    },
+    "/auth/callback": {
+      "filePath": "auth/callback.tsx"
     }
   }
 }
