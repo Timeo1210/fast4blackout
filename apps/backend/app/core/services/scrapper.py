@@ -110,7 +110,7 @@ def _get_imgs_from_album(driver, album_url: str) -> list:
     imgsDOM = soupHtmlTree.findAll('img', attrs={'class': IMG_TAG_CLASS_NAME})
 
     imgUrls = [img['src'] for img in imgsDOM if 'src' in img.attrs]
-    driver.quit()
+
     logger.debug(f"Found {len(imgUrls)} images in the album {album_url}.")
     return imgUrls
 
