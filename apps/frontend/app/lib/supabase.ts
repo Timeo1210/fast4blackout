@@ -1,9 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { parseCookies, setCookie } from "vinxi/http";
-import type { Database } from "@/lib/types.gen";
 
 export function getSupabaseServerClient() {
-  return createServerClient<Database>(
+  return createServerClient(
     import.meta.env.VITE_SUPABASE_URL,
     import.meta.env.VITE_SUPABASE_SERVICE_KEY,
     {

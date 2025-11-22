@@ -22,7 +22,12 @@ export const SignInSchema = z.object({
 
 export type SignInSchema = z.infer<typeof SignInSchema>;
 
-export type User = { email?: string; id: string; meta: UserMeta };
+export type User = {
+  email?: string;
+  id: string;
+  meta: UserMeta;
+  isOnboarded: boolean;
+};
 
 export type AuthState =
   | {
@@ -32,3 +37,7 @@ export type AuthState =
       isAuthenticated: true;
       user: User;
     };
+
+export const UserIsBoardedSchema = z.object({
+  isOnboarded: z.boolean(),
+});

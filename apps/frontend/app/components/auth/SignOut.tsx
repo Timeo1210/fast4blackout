@@ -19,6 +19,8 @@ export const SignOutButton = ({ className }: { className?: string }) => {
       size="icon"
       variant="outline"
       onClick={handleSignOut}
+      aria-label="Sign Out"
+      aria-description="Sign out of your account"
       className={className}
     >
       <LogOut className="h-5 w-5" />

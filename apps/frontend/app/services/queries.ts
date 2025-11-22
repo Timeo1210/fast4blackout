@@ -1,7 +1,7 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import type { UseSuspenseQueryResult } from "@tanstack/react-query";
 import { getUser } from "./auth.api";
-import { getAlbums } from "./dashboard.api";
+import { getAlbums, getCoverPhotoForAlbums } from "./dashboard.api";
 
 export const authQueries = {
   all: ["auth"],
@@ -33,8 +33,17 @@ export const albumsQueries = {
       queryKey: [...albumsQueries.all],
       queryFn: () => getAlbums(),
     }),
+  coverImages: (albumIds: number[]) =>
+    queryOptions({
+      queryKey: [...albumsQueries.all, "coverImages", { albumIds }],
+      queryFn: () => getCoverPhotoForAlbums({ data: { albumIds } }),
+    }),
 };
 
 export const useAlbums = () => {
   return useSuspenseQuery(albumsQueries.albums());
+};
+
+export const useAlbumsCoverImages = (albumIds: number[]) => {
+  return useSuspenseQuery(albumsQueries.coverImages(albumIds));
 };

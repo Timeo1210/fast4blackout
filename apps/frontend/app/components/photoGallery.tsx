@@ -8,13 +8,11 @@ import {
   LayoutList,
   House,
   Focus,
-  Eye,
   EyeOff,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { useUserDeviceMobile } from "@/hooks/useUserDeviceMobile";
 import { PhotoCard } from "@/components/photoCard";
 import { Link } from "@tanstack/react-router";
@@ -24,14 +22,14 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { set } from "zod";
 
 export type ViewMode = "grid" | "column";
+export type SelectionMode = "none" | "download" | "training";
 
 export interface Photo {
   id: string | number;
   image_url: string;
-  confidence: number; // The distance value
+  confidence: number;
   face_dimension: {
     height: number;
     width: number;
@@ -42,21 +40,44 @@ export interface Photo {
 
 interface PhotoGalleryProps {
   photos: Photo[];
+  albumTitle?: string;
+
   onConfirmFace: (photoId: string | number, isConfirmed: boolean) => void;
+
   onDownloadSelected?: (
     selectedPhotoIds: Array<string | number>,
     trainingPhotoIds: Array<string | number>
   ) => void;
-  onEmphasizeFace?: (isEmphasized: boolean) => void; // Updated prop for face emphasis
+
+  onValidateTrainingSelection?: (
+    trainingPhotoIds: Array<string | number>
+  ) => void;
+
+  noUi?: boolean;
+  defaultIsFacesEmphasized?: boolean;
+  parentGetSelection?: (photoIds: Set<string | number>) => void;
+
+  showOnlyUserPhotos?: boolean;
+  onToggleShowOnlyUserPhotos?: (value: boolean) => void;
+
+  isLoadingUserPhotos?: boolean;
 }
 
 export const PhotoGallery = ({
   photos,
+  albumTitle,
   onConfirmFace,
   onDownloadSelected,
-  onEmphasizeFace,
+  onValidateTrainingSelection,
+  noUi = false,
+  defaultIsFacesEmphasized = false,
+  parentGetSelection = (_) => {},
+  showOnlyUserPhotos,
+  onToggleShowOnlyUserPhotos,
+  isLoadingUserPhotos = false,
 }: PhotoGalleryProps) => {
   const userDeviceMobile = useUserDeviceMobile();
+
   const [selection, setSelection] = useState<{
     selectedPhotos: Set<string | number>;
     trainingPhotos: Set<string | number>;
@@ -68,212 +89,400 @@ export const PhotoGallery = ({
   const [viewMode, setViewMode] = useState<ViewMode>(
     userDeviceMobile ? "column" : "grid"
   );
-  const [isFacesEmphasized, setIsFacesEmphasized] = useState(false);
+  const [isFacesEmphasized, setIsFacesEmphasized] = useState(
+    defaultIsFacesEmphasized
+  );
+  const [selectionMode, setSelectionMode] = useState<SelectionMode>(
+    noUi ? "download" : "none"
+  );
 
-  // Sort photos by confidence (lower distance = better match)
-  const sortedPhotos = useMemo(() => {
-    return [...photos].sort((a, b) => a.confidence - b.confidence);
-  }, [photos]);
+  // état interne si le parent ne fournit pas showOnlyUserPhotos
+  const [internalShowOnlyUserPhotos, setInternalShowOnlyUserPhotos] =
+    useState(false);
 
-  const toggleSelection = (photoId: string | number) => {
-    console.log("Selection of photo:", photoId);
-    setSelection((prev) => {
-      const newSelection = new Set(prev.selectedPhotos);
-      const newTraining = new Set(prev.trainingPhotos);
-      if (newSelection.has(photoId)) {
-        newSelection.delete(photoId);
-        newTraining.delete(photoId);
-      } else {
-        newSelection.add(photoId);
-        newTraining.add(photoId);
-      }
-      return { selectedPhotos: newSelection, trainingPhotos: newTraining };
-    });
+  const isShowingOnlyUserPhotos =
+    onToggleShowOnlyUserPhotos != null
+      ? !!showOnlyUserPhotos
+      : internalShowOnlyUserPhotos;
+
+  // Toggle Tout / Moi
+  const handleToggleFilter = () => {
+    const newValue = !isShowingOnlyUserPhotos;
+
+    // Si on repasse sur "Tout" → on sort du mode training
+    if (!newValue) {
+      setSelectionMode("none");
+    }
+
+    if (onToggleShowOnlyUserPhotos) {
+      onToggleShowOnlyUserPhotos(newValue);
+    } else {
+      setInternalShowOnlyUserPhotos(newValue);
+    }
   };
 
-  const toggleTraining = (photoId: string | number) => {
+  // Photos triées par confiance
+  const sortedPhotos = useMemo(
+    () => [...photos].sort((a, b) => a.confidence - b.confidence),
+    [photos]
+  );
+
+  // Mode sélection : download
+  const handleDownloadModeClick = () => {
+    setSelectionMode((current) =>
+      current === "download" ? "none" : "download"
+    );
+  };
+
+  // Mode sélection : training
+  const handleTrainingModeClick = () => {
+    // si on est en vue "Tout", on ne fait rien (bouton sera déjà disabled)
+    if (!isShowingOnlyUserPhotos) return;
+
+    setSelectionMode((current) =>
+      current === "training" ? "none" : "training"
+    );
+
+    // 🔥 Chaque clic sur "Améliorer l'IA" toggle aussi le focus visage
+    setIsFacesEmphasized((prev) => !prev);
+  };
+
+  const toggleDownloadSelection = (photoId: string | number) => {
     setSelection((prev) => {
-      const newTraining = new Set(prev.trainingPhotos);
-      if (newTraining.has(photoId)) {
-        newTraining.delete(photoId);
-        onConfirmFace(photoId, false);
+      const selected = new Set(prev.selectedPhotos);
+      if (selected.has(photoId)) {
+        selected.delete(photoId);
       } else {
-        newTraining.add(photoId);
-        onConfirmFace(photoId, true);
+        selected.add(photoId);
       }
+      parentGetSelection(selected);
       return {
-        selectedPhotos: prev.selectedPhotos,
-        trainingPhotos: newTraining,
+        ...prev,
+        selectedPhotos: selected,
       };
     });
   };
 
-  const handleDownload = () => {
-    if (onDownloadSelected) {
-      onDownloadSelected(
-        Array.from(selection.selectedPhotos),
-        Array.from(selection.trainingPhotos)
-      );
+  const toggleTrainingSelection = (photoId: string | number) => {
+    setSelection((prev) => {
+      const selected = new Set(prev.selectedPhotos);
+      const training = new Set(prev.trainingPhotos);
+
+      if (training.has(photoId)) {
+        training.delete(photoId);
+        selected.delete(photoId);
+      } else {
+        training.add(photoId);
+        selected.add(photoId);
+      }
+
+      parentGetSelection(selected);
+
+      return {
+        selectedPhotos: selected,
+        trainingPhotos: training,
+      };
+    });
+  };
+
+  const handleCardSelect = (photoId: string | number) => {
+    if (selectionMode === "download") {
+      toggleDownloadSelection(photoId);
+    } else if (selectionMode === "training") {
+      toggleTrainingSelection(photoId);
     }
+    // en mode "none" : clic ignoré
+  };
+
+  const handleDownload = () => {
+    if (!onDownloadSelected) return;
+    const selectedIds = Array.from(selection.selectedPhotos);
+    if (!selectedIds.length) return;
+
+    onDownloadSelected(selectedIds, Array.from(selection.trainingPhotos));
+  };
+
+  const handleValidateTraining = () => {
+    const trainingIds = Array.from(selection.trainingPhotos);
+    if (!trainingIds.length) return;
+
+    if (onValidateTrainingSelection) {
+      onValidateTrainingSelection(trainingIds);
+      return;
+    }
+
+    // Fallback : on appelle onConfirmFace pour chaque photo
+    trainingIds.forEach((id) => onConfirmFace(id, true));
   };
 
   return (
-    <div className="flex flex-col min-h-[100dvh]">
-      {/* Fixed header with download button */}
-      <div className="sticky top-0 z-50 bg-background/95 backdrop-blur-sm border-b py-3 px-4">
-        <div className="flex justify-between items-center">
-          <div>
+    <div className="flex min-h-[100dvh] flex-col">
+      {/* HEADER */}
+      {!noUi && (
+        <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur px-3 py-2 sm:px-4">
+          <div className="flex items-center gap-3">
             <Link to="/dashboard">
-              <Button size="icon" variant="outline">
+              <Button
+                size="icon"
+                variant="outline"
+                className="shrink-0 rounded-full"
+              >
                 <House className="h-5 w-5" />
               </Button>
             </Link>
-          </div>
-          <div className="flex items-center space-x-2">
-            {/* Face Emphasis Button with toggle */}
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant={isFacesEmphasized ? "default" : "outline"}
-                    className={
-                      isFacesEmphasized
-                        ? "bg-blue-100 text-blue-700 hover:bg-blue-200 border-blue-200"
-                        : ""
-                    }
-                    onClick={() => setIsFacesEmphasized((prev) => !prev)}
-                  >
-                    {isFacesEmphasized ? (
-                      <EyeOff className="h-5 w-5" />
-                    ) : (
-                      <Focus className="h-5 w-5" />
-                    )}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {isFacesEmphasized
-                    ? "Masquer les visages"
-                    : "Accentuer mon visage"}
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
 
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() =>
-                setViewMode(viewMode === "grid" ? "column" : "grid")
-              }
-            >
-              {viewMode === "grid" ? (
-                <LayoutList className="h-5 w-5" />
-              ) : (
-                <Grid className="h-5 w-5" />
-              )}
-            </Button>
-            {selection.selectedPhotos.size > 0 && (
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                Album
+              </p>
+              <h1 className="truncate text-base font-semibold sm:text-lg">
+                {albumTitle ?? "Inconnu"}
+              </h1>
+            </div>
+
+            {/* Toggle Toutes / Mes photos - Tout violet, Moi jaune + loader */}
+            <div className="shrink-0">
+              <div className="inline-flex items-center gap-1 rounded-full border border-violet-300 bg-gradient-to-r from-violet-50 via-violet-50 to-yellow-50 px-1.5 py-1 shadow-sm">
+                {/* Bouton TOUT (violet) */}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className={cn(
+                    "h-8 rounded-full px-4 text-xs sm:text-sm font-medium transition-colors",
+                    !isShowingOnlyUserPhotos
+                      ? "bg-violet-600 text-white shadow hover:bg-violet-700"
+                      : "text-violet-700 hover:bg-violet-100"
+                  )}
+                  onClick={() => {
+                    if (isShowingOnlyUserPhotos) {
+                      handleToggleFilter(); // repasse en "Tout"
+                    }
+                  }}
+                >
+                  Tout
+                </Button>
+
+                {/* Bouton MOI (jaune + loader) */}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className={cn(
+                    "relative h-8 rounded-full px-4 text-xs sm:text-sm font-semibold transition-all",
+                    isShowingOnlyUserPhotos
+                      ? "bg-yellow-400 text-black shadow-md ring-2 ring-yellow-300"
+                      : "bg-yellow-100 text-yellow-800 hover:bg-yellow-200"
+                  )}
+                  onClick={() => {
+                    if (!isShowingOnlyUserPhotos) {
+                      handleToggleFilter(); // passe en "Moi"
+                    }
+                  }}
+                >
+                  {isLoadingUserPhotos && (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  )}
+                  Moi
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Ligne 2 : vue & modes */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            {/* Vue + focus visage */}
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-full bg-muted p-0.5">
+                <Button
+                  size="icon"
+                  variant={viewMode === "grid" ? "secondary" : "ghost"}
+                  className="h-8 w-8 rounded-full"
+                  onClick={() => setViewMode("grid")}
+                >
+                  <Grid className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant={viewMode === "column" ? "secondary" : "ghost"}
+                  className="h-8 w-8 rounded-full"
+                  onClick={() => setViewMode("column")}
+                >
+                  <LayoutList className="h-4 w-4" />
+                </Button>
+              </div>
+
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant={isFacesEmphasized ? "secondary" : "ghost"}
+                      className="h-8 w-8 rounded-full"
+                      onClick={() => setIsFacesEmphasized((prev) => !prev)}
+                    >
+                      {isFacesEmphasized ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Focus className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {isFacesEmphasized
+                      ? "Masquer le cadre sur le visage"
+                      : "Mettre en avant mon visage"}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
+
+            {/* Modes de sélection */}
+            <div className="flex items-center gap-2">
+              {/* Télécharger */}
               <Button
-                onClick={handleDownload}
                 size="sm"
-                variant="outline"
-                className="ml-2"
+                variant={selectionMode === "download" ? "default" : "outline"}
+                className="rounded-full px-3"
+                onClick={handleDownloadModeClick}
               >
                 <Download className="mr-1.5 h-4 w-4" />
-                <span className="whitespace-nowrap">
-                  {selection.selectedPhotos.size} sélectionnée
-                  {selection.selectedPhotos.size > 1 ? "s" : ""}
-                </span>
+                Télécharger
               </Button>
-            )}
+
+              {/* Améliorer l'IA */}
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span>
+                      <Button
+                        size="sm"
+                        variant={
+                          selectionMode === "training" ? "default" : "outline"
+                        }
+                        className="rounded-full px-3"
+                        onClick={handleTrainingModeClick}
+                        disabled={!isShowingOnlyUserPhotos}
+                      >
+                        <UserCheck className="mr-1.5 h-4 w-4" />
+                        Améliorer l&apos;IA
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  {!isShowingOnlyUserPhotos && (
+                    <TooltipContent>
+                      Passe en mode &quot;Moi&quot; pour entraîner l&apos;IA
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              </TooltipProvider>
+            </div>
           </div>
+        </header>
+      )}
+
+      {/* Bandeau info IA */}
+      {!noUi && (
+        <div className="flex items-start gap-2 bg-blue-50 px-4 py-2 text-xs text-blue-800">
+          <InfoIcon className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <p>
+            Sélectionnez quelques photos nettes de votre visage pour aider
+            l&apos;IA à mieux vous reconnaître.
+          </p>
         </div>
-      </div>
+      )}
 
-      {/* AI training info banner */}
-      <div className="bg-blue-50 px-4 py-2 text-blue-800 text-sm flex items-center">
-        <InfoIcon className="h-4 w-4 mr-2 flex-shrink-0" />
-        <p>
-          Les photos sélectionnées avec{" "}
-          <UserCheck className="h-3 w-3 mx-1 inline" /> seront utilisées pour
-          améliorer l'IA de reconnaissance.
-        </p>
-      </div>
-
-      {/* Scrollable photo grid area */}
-      <div className="flex-grow p-2 sm:p-4 overflow-auto">
+      {/* Zone scrollable des photos */}
+      <div className="flex-grow overflow-auto p-2 sm:p-4">
         <div
           className={cn(
             viewMode === "grid"
-              ? // ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 sm:gap-2 gap-1"
-                "grid gap-1 sm:gap-2 grid-cols-2 sm:grid-cols-3"
+              ? "grid grid-cols-2 gap-1 sm:grid-cols-3 sm:gap-2"
               : "flex flex-col space-y-2"
           )}
         >
-          {sortedPhotos.map((photo) => (
-            <PhotoCard
-              key={photo.id}
-              photo={photo}
-              viewMode={viewMode}
-              isSelected={selection.selectedPhotos.has(photo.id)}
-              isForTraining={selection.trainingPhotos.has(photo.id)}
-              isFacesEmphasized={isFacesEmphasized}
-              onSelect={() => toggleSelection(photo.id)}
-              onToggleTraining={() => toggleTraining(photo.id)}
-            />
-          ))}
+          {sortedPhotos.map((photo, index) => {
+            const PRIORITY_COUNT = 8;
+
+            const isPriority =
+              isShowingOnlyUserPhotos && index < PRIORITY_COUNT;
+
+            return (
+              <PhotoCard
+                key={photo.id}
+                photo={photo}
+                viewMode={viewMode}
+                isSelected={selection.selectedPhotos.has(photo.id)}
+                isForTraining={selection.trainingPhotos.has(photo.id)}
+                isFacesEmphasized={isFacesEmphasized}
+                selectionMode={selectionMode}
+                onSelect={() => handleCardSelect(photo.id)}
+                priority={isPriority} // 👈 ici
+              />
+            );
+          })}
         </div>
       </div>
 
-      {/* Fixed footer with download button */}
-      <div className="sticky bottom-0 z-20 bg-background/95 backdrop-blur-sm border-t p-4">
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Switch
-                checked={selection.trainingPhotos.size > 0}
-                onCheckedChange={(checked) => {
-                  if (!checked) {
-                    // Unselect all photos for training
-                    setSelection((prev) => ({
-                      selectedPhotos: prev.selectedPhotos,
-                      trainingPhotos: new Set(),
-                    }));
-                  } else {
-                    // Select all download photos for training
-                    setSelection((prev) => ({
-                      selectedPhotos: prev.selectedPhotos,
-                      trainingPhotos: new Set(prev.selectedPhotos),
-                    }));
-                  }
-                }}
-                id="training-mode"
-              />
-              <Label htmlFor="training-mode" className="text-sm">
-                Utiliser {selection.trainingPhotos.size} photo
-                {selection.trainingPhotos.size !== 1 ? "s" : ""} pour améliorer
-                l'IA
-              </Label>
-            </div>
-            <Badge variant="outline" className="text-xs">
-              {selection.trainingPhotos.size}/{selection.selectedPhotos.size}
-            </Badge>
+      {/* FOOTER */}
+      {!noUi && (
+        <footer className="sticky bottom-0 z-40 border-t bg-background/95 backdrop-blur px-4 py-3">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            {selectionMode === "none" ? (
+              <span>
+                Choisissez un mode pour commencer à sélectionner des photos.
+              </span>
+            ) : (
+              <>
+                <span>
+                  {selection.selectedPhotos.size} photo
+                  {selection.selectedPhotos.size > 1 ? "s" : ""} sélectionnée
+                  {selectionMode === "download"
+                    ? " pour le téléchargement"
+                    : " pour l’IA"}
+                </span>
+                {selectionMode === "training" && (
+                  <span className="flex items-center gap-1">
+                    <Badge variant="outline" className="text-[11px]">
+                      {selection.trainingPhotos.size} pour l&apos;IA
+                    </Badge>
+                  </span>
+                )}
+              </>
+            )}
           </div>
 
-          <Button
-            onClick={handleDownload}
-            disabled={selection.selectedPhotos.size === 0}
-            className="w-full"
-            size="lg"
-          >
-            <Download className="mr-2 h-5 w-5" />
-            Télécharger{" "}
-            {selection.selectedPhotos.size > 0
-              ? `(${selection.selectedPhotos.size})`
-              : ""}
-          </Button>
-        </div>
-      </div>
+          {selectionMode !== "none" && (
+            <div className="mt-3">
+              {selectionMode === "download" && (
+                <Button
+                  onClick={handleDownload}
+                  disabled={selection.selectedPhotos.size === 0}
+                  className="w-full"
+                  size="lg"
+                >
+                  <Download className="mr-2 h-5 w-5" />
+                  Télécharger
+                  {selection.selectedPhotos.size > 0 &&
+                    ` (${selection.selectedPhotos.size})`}
+                </Button>
+              )}
+
+              {selectionMode === "training" && (
+                <Button
+                  onClick={handleValidateTraining}
+                  disabled={selection.trainingPhotos.size === 0}
+                  className="w-full"
+                  size="lg"
+                >
+                  <UserCheck className="mr-2 h-5 w-5" />
+                  Utiliser ces photos pour l&apos;IA
+                </Button>
+              )}
+            </div>
+          )}
+        </footer>
+      )}
     </div>
   );
 };

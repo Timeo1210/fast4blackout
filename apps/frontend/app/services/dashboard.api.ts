@@ -1,13 +1,45 @@
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { createServerFn } from "@tanstack/react-start";
 import {
+  getCoverPhotoForAlbumsSchema,
+  getImagesFromAlbumSchema,
+  getUserFacesFromAllAlbumsSchema,
   getUserFacesSchema,
   upsertUserFaceCentroidMultiSchema,
 } from "./dashboard.schema";
+import { populateImageUrls } from "@/lib/utils";
 
 export const getAlbums = createServerFn().handler(async () => {
-  return getSupabaseServerClient().from("albums").select("*");
+  return getSupabaseServerClient()
+    .from("albums")
+    .select("*")
+    .gte("id", parseInt(import.meta.env.VITE_START_ALBUM_ID));
 });
+
+export const getCoverPhotoForAlbums = createServerFn()
+  .validator(getCoverPhotoForAlbumsSchema)
+  .handler(async ({ data }) => {
+    const results = await getSupabaseServerClient().rpc(
+      "get_first_image_per_album",
+      {
+        album_ids: data.albumIds,
+      }
+    );
+    // console.log(results.data);
+
+    return populateImageUrls(results.data || []);
+  });
+
+export const getImagesFromAlbum = createServerFn()
+  .validator(getImagesFromAlbumSchema)
+  .handler(async ({ data }) => {
+    const results = await getSupabaseServerClient()
+      .from("images")
+      .select("*")
+      .eq("album_id", data.albumId);
+
+    return populateImageUrls(results.data || []);
+  });
 
 export const getUserFacesFromAlbum = createServerFn()
   .validator(getUserFacesSchema)
@@ -16,11 +48,63 @@ export const getUserFacesFromAlbum = createServerFn()
     if (!authData.user) {
       throw new Error("User not authenticated");
     }
-    return getSupabaseServerClient().rpc("get_faces_from_user_album", {
-      p_album_id: data.albumId,
-      p_user_id: authData.user.id,
-      p_threshold: data.threshold,
-    });
+    try {
+      const results = await getSupabaseServerClient().rpc(
+        "get_faces_from_user_album",
+        {
+          p_album_id: data.albumId,
+          p_user_id: authData.user.id,
+          p_threshold: data.threshold,
+        }
+      );
+
+      return populateImageUrls(results.data || []);
+    } catch (error) {
+      console.error("Error fetching user faces from album:", error);
+      throw new Error("Failed to fetch user faces from album");
+    }
+  });
+
+export const getUserFacesFromAllAlbums = createServerFn()
+  .validator(getUserFacesFromAllAlbumsSchema)
+  .handler(async ({ data }) => {
+    const { data: authData } = await getSupabaseServerClient().auth.getUser();
+    if (!authData.user) {
+      throw new Error("User not authenticated");
+    }
+
+    const allAlbumIds = import.meta.env.VITE_ALL_ALBUMS_IDS.split(",").map(
+      Number
+    );
+
+    const results = await getSupabaseServerClient().rpc(
+      "get_faces_from_user_albums",
+      {
+        p_user_id: authData.user.id,
+        p_album_ids: allAlbumIds,
+        p_threshold: data.threshold,
+        p_limit: 50,
+      }
+    );
+    const processedResults = await populateImageUrls(results.data || []);
+    const imgs =
+      processedResults.map((item: any) => ({
+        id: item.face_id,
+        image_url: item.image_url,
+        confidence: item.distance,
+        face_dimension: {
+          height: parseInt(item.face_height),
+          width: parseInt(item.face_width),
+          x: parseInt(item.face_x),
+          y: parseInt(item.face_y),
+        },
+      })) || [];
+
+    const topImages = imgs
+      .sort((a: any, b: any) => a.confidence - b.confidence)
+      .slice(0, data.limit);
+
+    return topImages;
   });
 
 export const upsertUserFaceCentroidMulti = createServerFn()

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSupabaseServerClient } from "@/lib/supabase";
-import { SignInSchema, SignUpSchema } from "./auth.schema";
+import { SignInSchema, SignUpSchema, UserIsBoardedSchema } from "./auth.schema";
 import type { AuthState } from "./auth.schema";
 import { redirect } from "@tanstack/react-router";
 
@@ -58,7 +58,7 @@ export const signInWithGoogle = createServerFn().handler(async () => {
   const isLocalEnv = import.meta.env.MODE === "development";
   const baseUrl = isLocalEnv
     ? "http://localhost:3000"
-    : import.meta.env.VITE_APP_URL || "https://yourdomain.com"; // Replace with your production domain
+    : import.meta.env.VITE_APP_URL; // Production domain
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
@@ -66,41 +66,15 @@ export const signInWithGoogle = createServerFn().handler(async () => {
       redirectTo: `${baseUrl}/auth/callback`,
     },
   });
-  console.log("signInWithGoogle data", data);
-  console.log("signInWithGoogle error", error);
 
   if (error) {
     throw new Error(error.message);
   }
 
-  if (data.url) {
-    throw redirect({ href: data.url }); // Redirect to Google OAuth
-  }
-});
-
-export const signInWithFacebook = createServerFn().handler(async () => {
-  const supabase = getSupabaseServerClient();
-
-  // Determine the correct callback URL based on environment
-  const isLocalEnv = import.meta.env.MODE === "development";
-  const baseUrl = isLocalEnv
-    ? "http://localhost:3000"
-    : import.meta.env.VITE_APP_URL || "https://yourdomain.com"; // Replace with your production domain
-
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "facebook",
-    options: {
-      redirectTo: `${baseUrl}/auth/callback`,
-    },
-  });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  if (data.url) {
-    throw redirect({ href: data.url }); // Redirect to Facebook OAuth
-  }
+  // if (data.url) {
+  //   throw redirect({ href: data.url }); // Redirect to Google OAuth
+  // }
+  return data;
 });
 
 export const signOut = createServerFn().handler(async () => {
@@ -116,6 +90,17 @@ export const getUser = createServerFn().handler<AuthState>(async () => {
     return { isAuthenticated: false };
   }
 
+  const { data: userData, error: userError } = await supabase.rpc(
+    "fetch_or_create_user",
+    {
+      p_id: data.user.id,
+    }
+  );
+
+  if (userError) {
+    throw new Error("Failed to fetch or create user");
+  }
+
   return {
     isAuthenticated: true,
     user: {
@@ -124,29 +109,43 @@ export const getUser = createServerFn().handler<AuthState>(async () => {
       meta: {
         display_name: data.user.user_metadata.display_name,
       },
+      isOnboarded: userData.is_onboarded,
     },
   };
 });
 
-export const beforeLoadAuth2 = createServerFn().handler(async () => {
-  // const supabase = getSupabaseServerClient();
-  // const { data } = await supabase.auth.getSession();
-  // console.log(data);
-  // if (!data.session) {
-  //   const signInResponse = await supabase.auth.signInAnonymously(); // creates user with no email
-  //   console.log("signInAnonymously response", signInResponse);
-  //   const response = await supabase.auth.linkIdentity({ provider: "google" });
-  //   console.log("linkIdentity response", response);
-  // }
-});
-
 export const beforeLoadAuth =
   (fallback: string) =>
-  async ({ context }: { context: any }) => {
+  async ({ context, location }: { context: any; location: any }) => {
     if (!context.authState.isAuthenticated) {
       throw redirect({
         to: "/sign-in",
         search: { redirect: fallback },
       });
+    } else if (
+      !context.authState.user.isOnboarded &&
+      location.href !== "/on-boarding"
+    ) {
+      throw redirect({ to: "/on-boarding" });
     }
   };
+
+export const updateUserOnboardingStatus = createServerFn({ method: "POST" })
+  .validator(UserIsBoardedSchema)
+  .handler(async ({ data }: { data: { isOnboarded: boolean } }) => {
+    const supabase = getSupabaseServerClient();
+    const { data: user, error } = await supabase.auth.getUser();
+
+    if (error || !user.user) {
+      throw new Error("User not authenticated");
+    }
+
+    const { error: updateError } = await supabase
+      .from("users")
+      .update({ is_onboarded: data.isOnboarded })
+      .eq("id", user.user.id);
+
+    if (updateError) {
+      throw new Error(updateError.message);
+    }
+  });

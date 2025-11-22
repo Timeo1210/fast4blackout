@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "12.2.12 (cd3cf9e)"
+  }
   public: {
     Tables: {
       albums: {
@@ -16,6 +21,7 @@ export type Database = {
           description: string | null
           id: number
           name: string
+          updated_at: string
         }
         Insert: {
           album_url: string
@@ -23,6 +29,7 @@ export type Database = {
           description?: string | null
           id?: number
           name: string
+          updated_at?: string
         }
         Update: {
           album_url?: string
@@ -30,6 +37,7 @@ export type Database = {
           description?: string | null
           id?: number
           name?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -51,6 +59,39 @@ export type Database = {
           face_vector?: string
           facial_area?: Json
           id?: number
+        }
+        Relationships: []
+      }
+      fb_accounts: {
+        Row: {
+          cookies_json: Json
+          cooldown_until: string | null
+          created_at: string
+          enabled: boolean
+          id: string
+          max_per_hour: number
+          min_gap_seconds: number
+          name: string
+        }
+        Insert: {
+          cookies_json: Json
+          cooldown_until?: string | null
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          max_per_hour?: number
+          min_gap_seconds?: number
+          name: string
+        }
+        Update: {
+          cookies_json?: Json
+          cooldown_until?: string | null
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          max_per_hour?: number
+          min_gap_seconds?: number
+          name?: string
         }
         Relationships: []
       }
@@ -122,18 +163,78 @@ export type Database = {
           },
         ]
       }
+      tasks: {
+        Row: {
+          account_id: string | null
+          album_id: number
+          attempts: number
+          created_at: string
+          id: number
+          last_error: string | null
+          leased_until: string | null
+          run_at: string
+          status: string
+          updated_at: string
+          worker_id: string | null
+        }
+        Insert: {
+          account_id?: string | null
+          album_id: number
+          attempts?: number
+          created_at?: string
+          id?: number
+          last_error?: string | null
+          leased_until?: string | null
+          run_at: string
+          status?: string
+          updated_at?: string
+          worker_id?: string | null
+        }
+        Update: {
+          account_id?: string | null
+          album_id?: number
+          attempts?: number
+          created_at?: string
+          id?: number
+          last_error?: string | null
+          leased_until?: string | null
+          run_at?: string
+          status?: string
+          updated_at?: string
+          worker_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scrape_jobs_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "fb_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scrape_jobs_album_id_fkey"
+            columns: ["album_id"]
+            isOneToOne: false
+            referencedRelation: "albums"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       users: {
         Row: {
           face_vector: string
           id: string
+          on_boarding: boolean
         }
         Insert: {
           face_vector: string
           id: string
+          on_boarding?: boolean
         }
         Update: {
           face_vector?: string
           id?: string
+          on_boarding?: boolean
         }
         Relationships: []
       }
@@ -142,133 +243,73 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      batch_update_images: {
-        Args: { updates: Json }
-        Returns: undefined
-      }
-      binary_quantize: {
-        Args: { "": string } | { "": unknown }
-        Returns: unknown
-      }
+      batch_update_images: { Args: { updates: Json }; Returns: undefined }
       find_similar_faces: {
-        Args: { target_face_id: number; distance_threshold: number }
+        Args: { distance_threshold: number; target_face_id: number }
         Returns: {
-          image_url: string
-          image_id: number
           distance: number
           face_id: number
           facial_area: Json
+          image_id: number
+          image_url: string
         }[]
       }
-      get_faces_from_user_album: {
-        Args: { p_user_id: string; p_album_id: number; p_threshold: number }
+      get_faces_from_image: {
+        Args: { p_image_id: number }
         Returns: {
-          face_id: number
-          image_id: number
+          created_at: string
           face_height: string
+          face_vector: string
           face_width: string
           face_x: string
           face_y: string
-          face_created_at: string
-          image_url: string
-          distance: number
+          id: number
         }[]
       }
-      halfvec_avg: {
-        Args: { "": number[] }
-        Returns: unknown
+      get_faces_from_user_album: {
+        Args: { p_album_id: number; p_threshold: number; p_user_id: string }
+        Returns: {
+          distance: number
+          face_created_at: string
+          face_height: string
+          face_id: number
+          face_width: string
+          face_x: string
+          face_y: string
+          image_id: number
+          image_url: string
+        }[]
       }
-      halfvec_out: {
-        Args: { "": unknown }
-        Returns: unknown
+      get_faces_from_user_all_albums: {
+        Args: { p_limit: number; p_threshold?: number; p_user_id: string }
+        Returns: {
+          distance: number
+          face_created_at: string
+          face_height: string
+          face_id: number
+          face_width: string
+          face_x: string
+          face_y: string
+          image_id: number
+          image_url: string
+        }[]
       }
-      halfvec_send: {
-        Args: { "": unknown }
-        Returns: string
-      }
-      halfvec_typmod_in: {
-        Args: { "": unknown[] }
-        Returns: number
-      }
-      hnsw_bit_support: {
-        Args: { "": unknown }
-        Returns: unknown
-      }
-      hnsw_halfvec_support: {
-        Args: { "": unknown }
-        Returns: unknown
-      }
-      hnsw_sparsevec_support: {
-        Args: { "": unknown }
-        Returns: unknown
-      }
-      hnswhandler: {
-        Args: { "": unknown }
-        Returns: unknown
-      }
-      ivfflat_bit_support: {
-        Args: { "": unknown }
-        Returns: unknown
-      }
-      ivfflat_halfvec_support: {
-        Args: { "": unknown }
-        Returns: unknown
-      }
-      ivfflathandler: {
-        Args: { "": unknown }
-        Returns: unknown
-      }
-      l2_norm: {
-        Args: { "": unknown } | { "": unknown }
-        Returns: number
-      }
-      l2_normalize: {
-        Args: { "": unknown } | { "": unknown } | { "": string }
-        Returns: unknown
-      }
-      sparsevec_out: {
-        Args: { "": unknown }
-        Returns: unknown
-      }
-      sparsevec_send: {
-        Args: { "": unknown }
-        Returns: string
-      }
-      sparsevec_typmod_in: {
-        Args: { "": unknown[] }
-        Returns: number
+      get_first_image_per_album: {
+        Args: { album_ids: number[] }
+        Returns: {
+          album_id: number
+          created_at: string
+          id: number
+          image_url: string
+        }[]
       }
       upsert_face_centroid: {
-        Args: { user_id: string; face_vector: string }
+        Args: { face_vector: string; user_id: string }
         Returns: undefined
       }
       upsert_face_centroid_multi: {
-        Args: { p_user_id: string; p_face_ids: number[] }
+        Args: { p_face_ids: number[]; p_user_id: string }
         Returns: undefined
-      }
-      vector_avg: {
-        Args: { "": number[] }
-        Returns: string
-      }
-      vector_dims: {
-        Args: { "": string } | { "": unknown }
-        Returns: number
-      }
-      vector_norm: {
-        Args: { "": string }
-        Returns: number
-      }
-      vector_out: {
-        Args: { "": string }
-        Returns: unknown
-      }
-      vector_send: {
-        Args: { "": string }
-        Returns: string
-      }
-      vector_typmod_in: {
-        Args: { "": unknown[] }
-        Returns: number
       }
     }
     Enums: {
@@ -280,21 +321,25 @@ export type Database = {
   }
 }
 
-type DefaultSchema = Database[Extract<keyof Database, "public">]
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
 
 export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
-    | { schema: keyof Database },
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends DefaultSchemaTableNameOrOptions extends {
-    schema: keyof Database
+    schema: keyof DatabaseWithoutInternals
   }
-    ? keyof (Database[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
-        Database[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
     : never = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof Database }
-  ? (Database[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
-      Database[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
       Row: infer R
     }
     ? R
@@ -312,14 +357,16 @@ export type Tables<
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
-    | { schema: keyof Database },
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends DefaultSchemaTableNameOrOptions extends {
-    schema: keyof Database
+    schema: keyof DatabaseWithoutInternals
   }
-    ? keyof Database[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
     : never = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof Database }
-  ? Database[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Insert: infer I
     }
     ? I
@@ -335,14 +382,16 @@ export type TablesInsert<
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
-    | { schema: keyof Database },
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends DefaultSchemaTableNameOrOptions extends {
-    schema: keyof Database
+    schema: keyof DatabaseWithoutInternals
   }
-    ? keyof Database[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
     : never = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof Database }
-  ? Database[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Update: infer U
     }
     ? U
@@ -358,14 +407,16 @@ export type TablesUpdate<
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
-    | { schema: keyof Database },
+    | { schema: keyof DatabaseWithoutInternals },
   EnumName extends DefaultSchemaEnumNameOrOptions extends {
-    schema: keyof Database
+    schema: keyof DatabaseWithoutInternals
   }
-    ? keyof Database[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
     : never = never,
-> = DefaultSchemaEnumNameOrOptions extends { schema: keyof Database }
-  ? Database[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
   : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
     ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
     : never
@@ -373,14 +424,16 @@ export type Enums<
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
-    | { schema: keyof Database },
+    | { schema: keyof DatabaseWithoutInternals },
   CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
-    schema: keyof Database
+    schema: keyof DatabaseWithoutInternals
   }
-    ? keyof Database[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
     : never = never,
-> = PublicCompositeTypeNameOrOptions extends { schema: keyof Database }
-  ? Database[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
     ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
     : never

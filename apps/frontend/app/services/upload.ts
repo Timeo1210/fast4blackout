@@ -26,6 +26,9 @@ export const uploadFile = createServerFn({ method: "POST" })
         throw new Error("Failed to upload file");
       }
 
+      const result = await response.json();
+      console.log("Upload result:", result);
+
       return response.ok;
     } catch (error) {
       console.error("Upload error:", error);
