@@ -11,7 +11,7 @@ RETURNS TABLE (
     face_x TEXT,
     face_y TEXT,
     face_created_at TIMESTAMPTZ,
-    image_url TEXT,
+    minio_key TEXT,
     distance FLOAT
 ) AS $$
     SELECT 
@@ -22,7 +22,7 @@ RETURNS TABLE (
         f.facial_area->>'x' AS face_x,
         f.facial_area->>'y' AS face_y,
         f.created_at AS face_created_at,
-        i.image_url,
+        i.minio_key AS minio_key,
         (f.face_vector <-> u.face_vector) AS distance
     FROM images i
     JOIN images_faces ifa ON ifa.image_id = i.id
