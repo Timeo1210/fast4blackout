@@ -141,7 +141,7 @@ async def batch_update_album_imgs_url(album_id, images_url):
             updates.append(merged_image)
     if updates:
         try:
-            supabase.from_('images').upsert(updates).execute()
+            await supabase.from_('images').upsert(updates).execute()
         except Exception as e:
             logger.error(f"Error updating album images")
             raise e
