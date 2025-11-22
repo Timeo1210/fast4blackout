@@ -1,8 +1,15 @@
 # General
-apps/reverse-proxy/launch.sh
-apps/reverse-proxy/test.sh
+
+# Backend
+apps/backend/app/core/services/refreshner
+
+# Frontend
 apps/frontend/.output
 apps/frontend/.vinxi
+
+# Reverse proxy
+apps/reverse-proxy/launch.sh
+apps/reverse-proxy/test.sh
 __pycache__
 .venv
 .DS_Store
