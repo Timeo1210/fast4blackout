@@ -19,7 +19,9 @@ export const Route = createFileRoute('/on-boarding')({
 })
 
 function OnBoardingComponent() {
+  const trackProgressIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const [step, setStep] = useState(1)
+  const [elapsed, setElapsed] = useState(0)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const getUserFacesFromAllAlbumsMutation = useMutation({
@@ -36,12 +38,26 @@ function OnBoardingComponent() {
         toast.error('No faces found in the uploaded photo.')
         return
       }
+      if (trackProgressIntervalRef.current) {
+        clearInterval(trackProgressIntervalRef.current)
+      }
+      setElapsed(0)
+      trackProgressIntervalRef.current = null
 
       queryClient.resetQueries()
     },
+    onMutate: () => {
+      const start = Date.now()
+
+      trackProgressIntervalRef.current = setInterval(() => {
+        const diff = Date.now() - start
+        const seconds = Math.min(diff / 1000, 35) // clamp à 35s
+
+        setElapsed(seconds)
+      }, 1000)
+    },
   })
   const selectedFacesIdsRef = useRef<Set<string | number>>(new Set())
-
   const handleUploadSuccess = () => {
     if (step === 2) {
       getUserFacesFromAllAlbumsMutation.mutate({ limit: 50, threshold: 1.13 })
@@ -74,6 +90,22 @@ function OnBoardingComponent() {
       return
     }
     setStep((prev) => prev + 1)
+  }
+
+  const getLoadingMessage = () => {
+    if (elapsed >= 35) {
+      return "Encore un peu de patience… On termine d'analyser ta photo."
+    }
+
+    if (elapsed < 10) {
+      return 'Analyse de ton visage dans toutes les photos de Blackout…'
+    }
+
+    if (elapsed < 20) {
+      return 'On scanne les albums pour repérer où tu apparais…'
+    }
+
+    return 'On affine les résultats pour mieux te reconnaître…'
   }
 
   const renderStep = (step: number) => {
@@ -132,11 +164,35 @@ function OnBoardingComponent() {
 
             {/* Loading state */}
             {getUserFacesFromAllAlbumsMutation.isPending && (
-              <div className="flex items-center justify-center gap-3 py-16">
+              <div className="flex flex-col items-center justify-center gap-4 py-16">
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">
-                  Analyse des photos…
-                </span>
+
+                <div className="w-full max-w-md space-y-2">
+                  {/* Barre de progression */}
+                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-200"
+                      style={{ width: `${(elapsed / 35) * 100}%` }}
+                    />
+                  </div>
+
+                  {/* Texte principal */}
+                  <p className="text-sm text-muted-foreground text-center">
+                    {getLoadingMessage()}
+                  </p>
+
+                  {/* Petit sous-texte d’explication */}
+                  {elapsed < 35 ? (
+                    <p className="text-xs text-muted-foreground/80 text-center">
+                      Cette étape peut prendre jusqu'à 35 secondes.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground/80 text-center">
+                      Si c'est un peu long, c'est normal : on compare ton visage
+                      à toutes les photos Blackout pour ne rien rater. ✨
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 
