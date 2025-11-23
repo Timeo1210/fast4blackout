@@ -1,4 +1,5 @@
 # General
+apps/old_frontend
 
 # Backend
 apps/backend/app/core/services/refreshner
