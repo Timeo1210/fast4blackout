@@ -4,6 +4,7 @@ from pydantic_settings import BaseSettings
 from dotenv import load_dotenv
 import simplejson as json
 import logging
+from datetime import time
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,34 @@ class Config(BaseSettings):
     SCRAPER_COOKIES_FILE: str = os.getenv("SCRAPER_COOKIES_FILE", "cookies.json")
     SCRAPER_COOKIES: list = load_scrapper_cookies(SCRAPER_COOKIES_FILE)
     SCRAPER_HEADLESS: bool = os.getenv("SCRAPER_HEADLESS", True).lower() in ["true", "True"]
+
+    # freshness window: albums should be scraped at least once per this interval
+    RF_FRESHNESS_DAYS: float = float(os.getenv("FRESHNESS_DAYS", "2.5"))  # 2–3 days
+
+    # schedule window each day (24h works too). Using UTC internally.
+    RF_WINDOW_START: time = time.fromisoformat(os.getenv("SCRAPE_WINDOW_START", "00:00:00"))
+    RF_WINDOW_END: time = time.fromisoformat(os.getenv("SCRAPE_WINDOW_END", "23:59:00"))
+
+    # how often scheduler reslices the day and fills the queue
+    RF_SCHEDULER_EVERY: int = int(os.getenv("SCHEDULER_EVERY_MINUTES", "10"))
+
+    # jitter to avoid obvious patterns
+    RF_JITTER_SECONDS: int = int(os.getenv("SLOT_JITTER_SECONDS", "90"))
+
+    # worker poll & concurrency
+    RF_WORKER_POLL_SECONDS: int = int(os.getenv("WORKER_POLL_SECONDS", "15"))
+    RF_MAX_GLOBAL_CONCURRENCY: int = int(os.getenv("MAX_GLOBAL_CONCURRENCY", "4"))
+
+    # lease duration to claim jobs safely (single instance is fine; leases add extra safety)
+    RF_LEASE_MINUTES: int = int(os.getenv("JOB_LEASE_MINUTES", "20"))
+
+    # exponential backoff for failures (per attempt)
+    RF_RETRY_BACKOFF_MIN: int = int(os.getenv("RETRY_BACKOFF_MIN_SECONDS", "900"))   # 15 min
+    RF_RETRY_BACKOFF_MAX: int = int(os.getenv("RETRY_BACKOFF_MAX_SECONDS", "7200"))  # 2 h
+    RF_MAX_ATTEMPTS: int = int(os.getenv("MAX_ATTEMPTS", "5"))
+
+    # cool-down if we detect rate-limits / checkpoint
+    RF_ACCOUNT_COOLDOWN_MINUTES: int = int(os.getenv("ACCOUNT_COOLDOWN_MINUTES", "120"))
 
 class DevelopmentConfig(Config):
     ENV: str = "dev"

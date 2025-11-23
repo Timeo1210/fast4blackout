@@ -6,28 +6,30 @@ from app.core.services.scrapper import get_content_from_img_url, get_imgs_from_a
 
 logger = logging.getLogger(__name__)
 
-async def update_user_face(user_id: str, image_content: bytes):
+async def update_user_face(user_id: str, image_content: bytes, is_upsert_face_centroid=True):
     try:
-        print("Processing image content...")
+        logger.debug(f"Processing image content for {user_id}...")
         faces = await process_face_image_async(image_content)
         if len(faces) != 1:
             raise ValueError("Multiple faces detected or no face detected.")
         face_model = faces[0]
         if face_model is None:
             return False
-        
-        print("Upsert face centroid")
-        success = await upsert_face_centroid(face_model, user_id)
 
-        return success
+        if is_upsert_face_centroid:
+            logger.debug(f"Upserting face centroid for {user_id}...")
+            await upsert_face_centroid(face_model, user_id)
+        
+
+        return face_model
     except ValueError as e:
         raise e
     except Exception as e:
-        print(f"Error updating user face: {e}")
+        logger.error(f"Error updating user face: {e}")
         return False
 
 
-async def update_album_imgs_url(album_urls = None):
+async def update_album_imgs_url(album_urls = None, cookies: list = None):
     """
     Update the image URLs for a given album.
     
@@ -35,13 +37,13 @@ async def update_album_imgs_url(album_urls = None):
         album_urls (list): A list of album URLs to scrape.
         
     Returns:
-        list: A list of image URLs found in the album.
+        None
     """
     if not album_urls:
         expired_albums = await get_expired_albums()
         album_urls = [album['album_url'] for album in expired_albums]
 
-    albums_imgs_urls = await get_imgs_from_albums_async(album_urls)
+    albums_imgs_urls = await get_imgs_from_albums_async(album_urls, cookies)
     albums = await get_albums_from_album_urls(album_urls)
     for album, imgs_urls in zip(albums, albums_imgs_urls):
         if not imgs_urls:
@@ -163,7 +165,6 @@ async def process_image(img: dict=None, img_id: str=None):
     except Exception as e:
         logger.error(f"Error processing image {img['id']}: {e}", exc_info=True)
         return False
-
 
 
 

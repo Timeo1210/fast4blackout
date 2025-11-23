@@ -1,3 +1,4 @@
+import json
 from bs4 import BeautifulSoup
 from app.config.env_config import config
 from selenium import webdriver
@@ -16,7 +17,7 @@ def _preload_all_images(driver):
 
     scrollable_div = driver.find_element(By.CSS_SELECTOR, "." + ".".join(SCROLLABLE_DIV_CLASSES.split()))
 
-    SCROLL_PAUSE_TIME = 0.75
+    SCROLL_PAUSE_TIME = 1.5
 
     last_height = driver.execute_script("return arguments[0].scrollHeight", scrollable_div)
 
@@ -40,7 +41,7 @@ def _preload_all_images(driver):
 
         last_height = new_height
 
-def get_imgs_from_albums(album_urls: list) -> list:
+def get_imgs_from_albums(album_urls: list, cookies: list = None) -> list:
     """
     Extracts image URLs from a list of album URLs.
     
@@ -53,8 +54,7 @@ def get_imgs_from_albums(album_urls: list) -> list:
         logger.warning("No album URLs provided for scraping.")
         return []
     
-    
-    if not config.SCRAPER_COOKIES:
+    if not config.SCRAPER_COOKIES and not cookies:
         raise ValueError("Scraper cookies are not configured. Please check your environment settings.")
 
     options = webdriver.ChromeOptions()
@@ -72,10 +72,11 @@ def get_imgs_from_albums(album_urls: list) -> list:
     
     driver.set_window_size(2500, 1500)
     driver.get("https://www.facebook.com/")
-    for cookie in config.SCRAPER_COOKIES:
+    if not cookies:
+        cookies = config.SCRAPER_COOKIES
+    for cookie in cookies:
         driver.add_cookie(cookie)
     driver.refresh()
-
     try:
         albums_img_urls = []
         for album_url in album_urls:
@@ -110,11 +111,11 @@ def _get_imgs_from_album(driver, album_url: str) -> list:
     imgsDOM = soupHtmlTree.findAll('img', attrs={'class': IMG_TAG_CLASS_NAME})
 
     imgUrls = [img['src'] for img in imgsDOM if 'src' in img.attrs]
-    driver.quit()
+
     logger.debug(f"Found {len(imgUrls)} images in the album {album_url}.")
     return imgUrls
 
-async def get_imgs_from_albums_async(album_urls: list):
+async def get_imgs_from_albums_async(album_urls: list, cookies: list = None):
     """
     Async extracts image URLs from a list of album URLs.
     
@@ -123,7 +124,7 @@ async def get_imgs_from_albums_async(album_urls: list):
     Returns:
         list: A list of image URLs found in all albums.
     """
-    return await run_in_threadpool(get_imgs_from_albums, album_urls)
+    return await run_in_threadpool(get_imgs_from_albums, album_urls, cookies)
 
 
 async def get_content_from_img_url(img_url: str) -> bytes:
