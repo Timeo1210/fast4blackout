@@ -13,7 +13,7 @@ export const getAlbums = createServerFn().handler(async () => {
   const { data, error } = await getSupabaseServerClient()
     .from('albums')
     .select('*')
-    .gte('id', parseInt(import.meta.env.VITE_START_ALBUM_ID))
+    .gte('id', parseInt(process.env.START_ALBUM_ID || '140'))
 
   if (error) {
     throw new Error(error.message)
@@ -78,9 +78,9 @@ export const getUserFacesFromAllAlbums = createServerFn()
       throw new Error('User not authenticated')
     }
 
-    const allAlbumIds = import.meta.env.VITE_ALL_ALBUMS_IDS.split(',').map(
-      Number,
-    )
+    const allAlbumIds = (process.env.ALL_ALBUMS_IDS || '')
+      .split(',')
+      .map(Number)
 
     const results = await getSupabaseServerClient().rpc(
       'get_faces_from_user_albums',

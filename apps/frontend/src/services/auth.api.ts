@@ -55,7 +55,7 @@ export const signInWithGoogle = createServerFn().handler(async () => {
   const supabase = getSupabaseServerClient()
 
   // Determine the correct callback URL based on environment
-  const baseUrl = import.meta.env.VITE_APP_URL // Production domain
+  const baseUrl = process.env.APP_URL // Production domain
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
