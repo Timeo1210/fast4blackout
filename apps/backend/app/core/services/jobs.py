@@ -6,10 +6,10 @@ from app.core.services.scrapper import get_content_from_img_url, get_imgs_from_a
 
 logger = logging.getLogger(__name__)
 
-async def update_user_face(user_id: str, image_content: bytes, is_upsert_face_centroid=True):
+async def update_user_face(user_id: str, image_content: bytes, is_upsert_face_centroid=True, is_optimize_image=True):
     try:
         logger.debug(f"Processing image content for {user_id}...")
-        faces = await process_face_image_async(image_content)
+        faces = await process_face_image_async(image_content, optimize=is_optimize_image)
         if len(faces) != 1:
             raise ValueError("Multiple faces detected or no face detected.")
         face_model = faces[0]
