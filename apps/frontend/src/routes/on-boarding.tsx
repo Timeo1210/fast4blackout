@@ -83,11 +83,6 @@ function OnBoardingComponent() {
             `Erreur lors de la mise à jour du statut : ${error.message}`,
           )
         })
-      return
-    }
-    if (step === 4) {
-      navigate({ to: '/dashboard' })
-      return
     }
     setStep((prev) => prev + 1)
   }
@@ -152,6 +147,7 @@ function OnBoardingComponent() {
           </>
         )
       case 3:
+      case 4:
         return (
           <>
             {/* Header */}
@@ -217,6 +213,9 @@ function OnBoardingComponent() {
                             ✔️
                           </span>
                           Valider la sélection
+                          {step === 4 && (
+                            <Loader2 className="ml-2 h-4 w-4 animate-spin" />
+                          )}
                         </Button>
 
                         <Button
