@@ -20,7 +20,7 @@ FROM base AS deps
 
 # 1. Copy root workspace configurations
 # These are required to resolve the lockfile correctly
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml* ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml* ./
 
 # 2. Copy the specific package.json for the frontend application
 # maintaining the directory structure
