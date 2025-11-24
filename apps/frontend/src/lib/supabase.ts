@@ -3,8 +3,8 @@ import { getCookies, setCookie } from '@tanstack/react-start/server'
 
 export function getSupabaseServerClient() {
   return createServerClient(
-    import.meta.env.VITE_SUPABASE_URL,
-    import.meta.env.VITE_SUPABASE_SERVICE_KEY,
+    process.env.SUPABASE_URL || '',
+    process.env.SUPABASE_SERVICE_KEY || '',
     {
       cookies: {
         getAll() {

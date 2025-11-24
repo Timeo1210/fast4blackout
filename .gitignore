@@ -1,5 +1,6 @@
 # General
 apps/old_frontend
+.env.prod
 
 # Backend
 apps/backend/app/core/services/refreshner
