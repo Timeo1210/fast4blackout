@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ExternalLink, ImageOff } from 'lucide-react'
+import { ExternalLink, ImageOff, Loader2 } from 'lucide-react'
 import { siFacebook } from 'simple-icons'
 import { useState } from 'react'
 import { SimpleIconComponent } from '@/components/ui/simple-icon'
@@ -25,6 +25,7 @@ export const AlbumCard = ({
     : 'No date'
 
   const [isImageUrlValid, setIsImageUrlValid] = useState(true)
+  const [isLoading, setIsLoading] = useState(false)
 
   return (
     <div className="w-full h-[320px] max-w-[280px] border rounded-lg shadow-sm hover:shadow-md transition-shadow flex flex-col overflow-hidden">
@@ -33,6 +34,7 @@ export const AlbumCard = ({
         to="/albums/$albumId"
         params={{ albumId: String(id) }}
         search={{ albumTitle: name }}
+        onClick={() => setIsLoading(true)}
       >
         <div className="h-[160px] w-full bg-gray-100 flex items-center justify-center overflow-hidden">
           {coverImageUrl && isImageUrlValid ? (
@@ -66,8 +68,10 @@ export const AlbumCard = ({
                 to="/albums/$albumId"
                 params={{ albumId: String(id) }}
                 search={{ albumTitle: name }}
+                onClick={() => setIsLoading(true)}
               >
                 Voir mes Photos
+                {isLoading && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
               </Link>
             </Button>
 
