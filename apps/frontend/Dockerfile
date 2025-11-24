@@ -49,7 +49,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/frontend/node_modules ./apps/frontend/node_modules
 
 # 2. Copy workspace configuration files again for the build context
-COPY package.json pnpm-workspace.yaml* ./
+COPY pnpm-workspace.yaml* ./
 
 # 3. Copy the application source code (Whitelist approach)
 # Only copy the specific folder for the frontend to keep the context clean
