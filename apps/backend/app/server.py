@@ -6,6 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.exceptions import CustomException
 
 from app.api import router
+from app.config.logging_config import setup_logging
+
+# Setup logging
+logger = setup_logging()
 
 def init_routers(app_: FastAPI) -> None:
     app_.include_router(router)
@@ -68,3 +72,4 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+logger.info("Fast4Blackout app created successfully.")

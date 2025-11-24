@@ -4,8 +4,10 @@ import os
 
 def setup_logging():
     is_production = os.environ.get('ENV', 'dev').lower() in ['production', 'prod']
-    file_log_level = logging.WARNING if is_production else logging.DEBUG
-    console_log_level = logging.WARNING if is_production else logging.INFO
+    # file_log_level = logging.WARNING if is_production else logging.DEBUG
+    # console_log_level = logging.WARNING if is_production else logging.INFO
+    file_log_level = logging.DEBUG
+    console_log_level = logging.INFO
     formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
     logger = logging.getLogger()
