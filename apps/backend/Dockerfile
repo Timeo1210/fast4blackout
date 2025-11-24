@@ -1,37 +1,45 @@
+# 1) Stage pour récupérer le binaire uv (C'est parfait, on garde)
+FROM ghcr.io/astral-sh/uv:latest AS uv-binary
+
+# 2) Image runtime Python
 FROM python:3.12-slim
 
-# Set environment variables
-ENV PYTHONDONTWRITEBYTECODE 1
-ENV PYTHONUNBUFFERED 1
+# Optimisations Python standard
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+# Indique à uv de compiler le bytecode pour un démarrage plus rapide
+ENV UV_COMPILE_BYTECODE=1 
+# Indique à uv où placer le venv (optionnel mais explicite)
+ENV UV_PROJECT_ENVIRONMENT="/app/.venv"
 
-# Set the working directory in the container
 WORKDIR /app
 
-# Install system dependencies
+# Dépendances système
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install poetry
-RUN pip install poetry
+# Copie des binaires uv (Ta méthode est la bonne)
+COPY --from=uv-binary /uv /uvx /bin/
 
-# Copy the dependency files
-COPY pyproject.toml poetry.lock* ./
+# Copie des fichiers de définition
+COPY pyproject.toml uv.lock* ./
 
-# Install dependencies using poetry
-# --no-root: Don't install the project itself, only dependencies
-# --no-dev: Don't install development dependencies
-RUN poetry install --no-root --no-dev
+# 1. Utilisation du cache Docker (--mount) pour ne pas retélécharger si le lock ne change pas
+# 2. Installation des dépendances
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
 
-# Copy the application code
+# On ajoute le venv au PATH. 
+# Ainsi, on peut appeler "uvicorn" ou "python" directement sans préfixe "uv run".
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Copie du code source
 COPY . .
 
-# Expose the port the app runs on
 EXPOSE 4004
 
-# Command to run the application
-# Use uvicorn to run the FastAPI application
-# The host is set to 0.0.0.0 to be accessible from outside the container
-CMD ["poetry", "run", "uvicorn", "app.server:app", "--host", "0.0.0.0", "--port", "4004"]
+# On lance uvicorn directement (plus propre que "uv run uvicorn")
+CMD ["uvicorn", "app.server:app", "--host", "0.0.0.0", "--port", "4004"]
