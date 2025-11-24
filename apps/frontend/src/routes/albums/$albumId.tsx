@@ -88,6 +88,7 @@ function RouteComponent() {
     },
   })
   useEffect(() => {
+    window.scrollTo(0, 0)
     albumPhotosMutation.mutate()
   }, [])
 
