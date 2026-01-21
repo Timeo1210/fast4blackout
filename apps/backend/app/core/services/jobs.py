@@ -1,5 +1,6 @@
-from app.core.services.db import batch_insert_album_imgs, batch_update_album_imgs_url, get_album_imgs, get_albums_from_album_urls, get_expired_albums, get_faces_from_image, get_img_from_id, insert_album, touch_album, upsert_face_centroid, upsert_faces, upsert_image, upsert_images_faces
+from app.core.services.db import batch_insert_album_imgs, batch_update_album_imgs_url, delete_faces, get_album_imgs, get_albums_from_album_urls, get_expired_albums, get_faces_from_image, get_img_from_id, insert_album, touch_album, upsert_face_centroid, upsert_faces, upsert_image, upsert_images_faces
 from app.core.services.face import process_face_image_async
+from app.core.services.minio import generate_presigned_url_from_minio_key
 import logging
 
 from app.core.services.scrapper import get_content_from_img_url, get_imgs_from_albums, get_imgs_from_albums_async
@@ -87,14 +88,17 @@ async def add_album(album_data: dict):
     return album
     
 
-async def process_album_imgs(album_id, start_img_id=None):
+async def process_album_imgs(album_id, start_img_id=None, use_minio=False, allow_face_count_increase=False, allow_face_count_decrease=False):
     """
     Process images in an album starting from a specific index.
-    
+
     Args:
         album_id (str): The ID of the album to process.
-        start_img_index (int, optional): The index to start processing images from.
-        
+        start_img_id (int, optional): The ID to start processing images from.
+        use_minio (bool, optional): If True, use MinIO presigned URLs instead of image_url.
+        allow_face_count_increase (bool, optional): If True, allow adding new faces when more faces are detected than before.
+        allow_face_count_decrease (bool, optional): If True, allow deleting faces when fewer faces are detected than before.
+
     Returns:
         list: A list of processed image data.
     """
@@ -109,18 +113,15 @@ async def process_album_imgs(album_id, start_img_id=None):
     for img in album_imgs:
         if img['id'] < start_img_id:
             continue
-        
+
         try:
-            # Process the image here
-            # For now, we just log the image URL
             logger.debug(f"Processing image: {img['id']}")
-            await process_image(img=img)
-            # Add your image processing logic here
+            await process_image(img=img, use_minio=use_minio, allow_face_count_increase=allow_face_count_increase, allow_face_count_decrease=allow_face_count_decrease)
         except Exception as e:
             logger.error(f"Error processing image {img['id']}: {e}")
 
 
-async def process_image(img: dict=None, img_id: str=None):
+async def process_image(img: dict=None, img_id: str=None, use_minio=False, allow_face_count_increase=False, allow_face_count_decrease=False):
     """
     Process an image to extract face features.
 
@@ -128,39 +129,77 @@ async def process_image(img: dict=None, img_id: str=None):
         img (dict): The image object to process.
         Or
         img_id (str): The ID of the image to process.
-        
+        use_minio (bool, optional): If True, use MinIO presigned URL from minio_key instead of image_url.
+        allow_face_count_increase (bool, optional): If True, allow adding new faces when more faces are detected than before.
+        allow_face_count_decrease (bool, optional): If True, allow deleting faces when fewer faces are detected than before.
+
     Returns:
         bool: True if the image was processed successfully, False otherwise.
     """
     if img is None and img_id is not None:
         img = await get_img_from_id(img_id)
-    
+
     if img is None:
         raise ValueError("No image provided for processing.")
-    
+
     try:
-        img_content = await get_content_from_img_url(img['image_url']) 
+        if use_minio:
+            minio_key = img.get('minio_key')
+            if not minio_key:
+                raise ValueError(f"No minio_key found for image {img['id']}")
+            img_url = generate_presigned_url_from_minio_key(minio_key)
+        else:
+            img_url = img['image_url']
+
+        img_content = await get_content_from_img_url(img_url)
         faces = await process_face_image_async(img_content)
         if len(faces) == 0:
             logger.debug(f"No faces detected in image {img['id']}.")
             return True
         old_faces = await get_faces_from_image(img['id'])
 
+        faces_to_delete = []
         if len(old_faces) != 0 and len(faces) != len(old_faces):
-            logger.error(f"Number of faces detected ({len(faces)}) does not match existing faces ({len(old_faces)}) for image {img['id']}. Ignoring old faces.")
-            raise ValueError("Face count mismatch.")
-
-        if old_faces:
+            if allow_face_count_increase and len(faces) > len(old_faces):
+                logger.info(f"More faces detected ({len(faces)}) than existing ({len(old_faces)}) for image {img['id']}. Adding new faces.")
+                # Keep existing face IDs for the first N faces, new faces will be inserted
+                for index, old_face in enumerate(old_faces):
+                    faces[index]['id'] = old_face['id']
+                # Remove 'id' key from new faces so DB auto-generates them
+                for index in range(len(old_faces), len(faces)):
+                    faces[index].pop('id', None)
+            elif allow_face_count_decrease and len(faces) < len(old_faces):
+                logger.info(f"Fewer faces detected ({len(faces)}) than existing ({len(old_faces)}) for image {img['id']}. Deleting extra faces.")
+                # Keep existing face IDs for the detected faces
+                for index, face in enumerate(faces):
+                    faces[index]['id'] = old_faces[index]['id']
+                # Mark extra old faces for deletion
+                faces_to_delete = [old_face['id'] for old_face in old_faces[len(faces):]]
+            else:
+                logger.error(f"Number of faces detected ({len(faces)}) does not match existing faces ({len(old_faces)}) for image {img['id']}. Ignoring old faces.")
+                raise ValueError("Face count mismatch.")
+        elif old_faces:
             for index, old_face in enumerate(old_faces):
                 faces[index]['id'] = old_face['id']
 
         img['face_count'] = len(faces)
-
         new_faces = await upsert_faces(faces)
+        if not new_faces:
+            raise ValueError(f"Failed to upsert faces for image {img['id']}")
+
+        # Delete extra faces if needed
+        if faces_to_delete:
+            await delete_faces(faces_to_delete)
+
         await upsert_image(img)
 
         if len(old_faces) == 0:
             images_faces_data = [{'image_id': img['id'], 'face_id': face['id']} for face in new_faces]
+            await upsert_images_faces(images_faces_data)
+        elif allow_face_count_increase and len(faces) > len(old_faces):
+            # Only link the newly added faces (those without pre-existing IDs)
+            new_face_entries = new_faces[len(old_faces):]
+            images_faces_data = [{'image_id': img['id'], 'face_id': face['id']} for face in new_face_entries]
             await upsert_images_faces(images_faces_data)
     except Exception as e:
         logger.error(f"Error processing image {img['id']}: {e}", exc_info=True)

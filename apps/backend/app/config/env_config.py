@@ -65,6 +65,13 @@ class Config(BaseSettings):
     # cool-down if we detect rate-limits / checkpoint
     RF_ACCOUNT_COOLDOWN_MINUTES: int = int(os.getenv("ACCOUNT_COOLDOWN_MINUTES", "120"))
 
+    # MinIO configuration
+    MINIO_URL: str = os.getenv("MINIO_URL", "")
+    MINIO_ACCESS_KEY: str = os.getenv("MINIO_ACCESS_KEY", "")
+    MINIO_SECRET_KEY: str = os.getenv("MINIO_SECRET_KEY", "")
+    MINIO_BUCKET: str = os.getenv("MINIO_BUCKET", "")
+    MINIO_OBJECT_TTL: int = int(os.getenv("MINIO_OBJECT_TTL", "3600"))  # in seconds
+
 class DevelopmentConfig(Config):
     ENV: str = "dev"
     DEBUG: bool = True
