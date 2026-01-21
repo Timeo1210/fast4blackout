@@ -11,6 +11,8 @@ ENV PYTHONUNBUFFERED=1
 ENV UV_COMPILE_BYTECODE=1 
 # Indique à uv où placer le venv (optionnel mais explicite)
 ENV UV_PROJECT_ENVIRONMENT="/app/.venv"
+# Force uv à copier les fichiers au lieu de hardlinker
+ENV UV_LINK_MODE=copy
 
 WORKDIR /app
 
