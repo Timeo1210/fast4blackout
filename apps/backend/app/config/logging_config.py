@@ -40,6 +40,7 @@ def setup_logging():
     logging.getLogger('httpx').setLevel(logging.WARNING)
     logging.getLogger('selenium').setLevel(logging.INFO)
     logging.getLogger('h5py').setLevel(logging.INFO)
+    logging.getLogger('botocore').setLevel(logging.INFO)
 
     logger.propagate = False  # Prevent log messages from propagating to the root logger
 

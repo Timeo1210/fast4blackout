@@ -28,6 +28,7 @@ async def upsert_face_centroid(face_model, user_id):
 async def upsert_faces(faces_data):
     """
     Upsert face models into the database.
+    Faces with 'id' are updated, faces without 'id' are inserted.
 
     Args:
         faces_data (list): A list of face model data to upsert.
@@ -37,11 +38,52 @@ async def upsert_faces(faces_data):
     """
     supabase = await get_supabase_client()
     try:
-        response = await supabase.from_('faces').upsert(faces_data).execute()
-        return response.data if response.data else None
+        # Separate faces with id (update) from faces without id (insert)
+        faces_to_update = [f for f in faces_data if f.get('id') is not None]
+        faces_to_insert = [f for f in faces_data if f.get('id') is None]
+
+        # Remove None id keys from faces to insert
+        for face in faces_to_insert:
+            face.pop('id', None)
+
+        results = []
+
+        if faces_to_update:
+            update_response = await supabase.from_('faces').upsert(faces_to_update).execute()
+            if update_response.data:
+                results.extend(update_response.data)
+
+        if faces_to_insert:
+            insert_response = await supabase.from_('faces').insert(faces_to_insert).execute()
+            if insert_response.data:
+                results.extend(insert_response.data)
+
+        return results if results else None
     except Exception as e:
         logger.error(f"Error upserting faces {faces_data} : {e}")
         return None
+
+async def delete_faces(face_ids: list):
+    """
+    Delete faces from the database by their IDs.
+    This also deletes related images_faces entries due to cascade.
+
+    Args:
+        face_ids (list): A list of face IDs to delete.
+
+    Returns:
+        bool: True if deletion was successful, False otherwise.
+    """
+    if not face_ids:
+        return True
+
+    supabase = await get_supabase_client()
+    try:
+        await supabase.from_('faces').delete().in_('id', face_ids).execute()
+        return True
+    except Exception as e:
+        logger.error(f"Error deleting faces {face_ids}: {e}")
+        return False
 
 async def upsert_image(image_data: dict):
     """
