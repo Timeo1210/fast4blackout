@@ -1,3 +1,4 @@
+import asyncio
 import json
 from bs4 import BeautifulSoup
 from app.config.env_config import config
@@ -127,21 +128,38 @@ async def get_imgs_from_albums_async(album_urls: list, cookies: list = None):
     return await run_in_threadpool(get_imgs_from_albums, album_urls, cookies)
 
 
-async def get_content_from_img_url(img_url: str) -> bytes:
+async def get_content_from_img_url(img_url: str, max_retries: int = 3) -> bytes:
     """
-    Fetches the content of an image from a given URL.
-    
+    Fetches the content of an image from a given URL with retry logic.
+
     Args:
         img_url (str): The URL of the image to fetch.
-        
+        max_retries (int): Maximum number of retry attempts (default: 3).
+
     Returns:
         bytes: The content of the image.
     """
-    try:
-        response = await client.get(img_url, timeout=10)
-        response.raise_for_status()
-        return response.content
-    except Exception as e:
-        logger.error(f"Error fetching image from {img_url}: {e}")
-        raise e
+    # Configure timeout: 10s to connect, 60s to read (for large images)
+    timeout = httpx.Timeout(connect=10.0, read=60.0, write=10.0, pool=10.0)
+
+    last_exception = None
+    for attempt in range(max_retries):
+        try:
+            response = await client.get(img_url, timeout=timeout)
+            response.raise_for_status()
+            return response.content
+        except (httpx.ReadTimeout, httpx.ConnectTimeout) as e:
+            last_exception = e
+            if attempt < max_retries - 1:
+                wait_time = 2 ** attempt  # Exponential backoff: 1s, 2s, 4s
+                logger.warning(f"Timeout fetching image (attempt {attempt + 1}/{max_retries}), retrying in {wait_time}s: {img_url}")
+                await asyncio.sleep(wait_time)
+            else:
+                logger.error(f"Error fetching image from {img_url} after {max_retries} attempts: {e}")
+                raise e
+        except Exception as e:
+            logger.error(f"Error fetching image from {img_url}: {e}")
+            raise e
+
+    raise last_exception
 
