@@ -14,6 +14,7 @@ export const getAlbums = createServerFn().handler(async () => {
     .from('albums')
     .select('*')
     .gte('id', parseInt(process.env.START_ALBUM_ID || '140'))
+    .not('album_url', 'is', null)
 
   if (error) {
     throw new Error(error.message)
