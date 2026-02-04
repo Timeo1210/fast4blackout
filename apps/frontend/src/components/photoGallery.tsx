@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Download,
   EyeOff,
@@ -55,6 +55,7 @@ interface PhotoGalleryProps {
   noUi?: boolean
   defaultIsFacesEmphasized?: boolean
   parentGetSelection?: (photoIds: Set<string | number>) => void
+  defaultSelectAll?: boolean
 
   showAlbumPhotos?: boolean
   handleToggleAlbumPhotos?: (value: boolean) => void
@@ -69,6 +70,7 @@ export const PhotoGallery = ({
   noUi = false,
   defaultIsFacesEmphasized = false,
   parentGetSelection = (_) => {},
+  defaultSelectAll = false,
   showAlbumPhotos = false,
   handleToggleAlbumPhotos,
 }: PhotoGalleryProps) => {
@@ -78,9 +80,25 @@ export const PhotoGallery = ({
     selectedPhotos: Set<string | number>
     trainingPhotos: Set<string | number>
   }>({
-    selectedPhotos: new Set(),
-    trainingPhotos: new Set(),
+    selectedPhotos: new Set<string | number>(),
+    trainingPhotos: new Set<string | number>(),
   })
+
+  // Référence pour éviter d'exécuter l'effet plusieurs fois
+  const initializedRef = useRef(false)
+
+  // Initialiser la sélection avec toutes les photos si defaultSelectAll est true
+  useEffect(() => {
+    if (defaultSelectAll && photos.length > 0 && !initializedRef.current) {
+      initializedRef.current = true
+      const allIds = new Set(photos.map((p) => p.id))
+      setSelection({
+        selectedPhotos: allIds,
+        trainingPhotos: new Set<string | number>(),
+      })
+      parentGetSelection(allIds)
+    }
+  }, [defaultSelectAll, photos, parentGetSelection])
 
   const [viewMode, setViewMode] = useState<ViewMode>(
     userDeviceMobile ? 'column' : 'grid',

@@ -41,6 +41,9 @@ ENV PATH="/app/.venv/bin:$PATH"
 # Copie du code source
 COPY . .
 
+# Création du dossier logs (sera monté comme volume en production)
+RUN mkdir -p /app/logs
+
 EXPOSE 4004
 
 # On lance uvicorn directement (plus propre que "uv run uvicorn")

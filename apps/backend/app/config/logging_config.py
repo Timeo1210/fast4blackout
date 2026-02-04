@@ -1,6 +1,8 @@
 import logging
 import logging.handlers
 import os
+from datetime import datetime
+from pathlib import Path
 
 def setup_logging():
     is_production = os.environ.get('ENV', 'dev').lower() in ['production', 'prod']
@@ -18,11 +20,20 @@ def setup_logging():
         logger.handlers.clear()
 
     # File handler configuration
-    log_file = 'production.log' if is_production else 'development.log'
-    file_handler = logging.handlers.RotatingFileHandler(
-        log_file,
-        maxBytes=1024 * 1024,  # 1MB
-    )
+    if is_production:
+        # En production: fichier avec timestamp dans /app/logs (volume monté)
+        logs_dir = Path('/app/logs')
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+        log_file = logs_dir / f'{timestamp}.log'
+        file_handler = logging.FileHandler(log_file)
+    else:
+        # En développement: fichier rotatif simple
+        log_file = 'development.log'
+        file_handler = logging.handlers.RotatingFileHandler(
+            log_file,
+            maxBytes=1024 * 1024,  # 1MB
+        )
     file_handler.setLevel(file_log_level)
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)
