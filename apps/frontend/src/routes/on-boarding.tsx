@@ -58,6 +58,7 @@ function OnBoardingComponent() {
     },
   })
   const selectedFacesIdsRef = useRef<Set<string | number>>(new Set())
+  const [selectedCount, setSelectedCount] = useState(0)
   const handleUploadSuccess = () => {
     if (step === 2) {
       getUserFacesFromAllAlbumsMutation.mutate({ limit: 50, threshold: 1.13 })
@@ -150,14 +151,6 @@ function OnBoardingComponent() {
       case 4:
         return (
           <>
-            {/* Header */}
-            <div className="text-center space-y-2 mb-6">
-              <p className="text-lg text-muted-foreground">
-                Sélectionne les photos où tu apparais pour améliorer la
-                reconnaissance.
-              </p>
-            </div>
-
             {/* Loading state */}
             {getUserFacesFromAllAlbumsMutation.isPending && (
               <div className="flex flex-col items-center justify-center gap-4 py-16">
@@ -177,7 +170,7 @@ function OnBoardingComponent() {
                     {getLoadingMessage()}
                   </p>
 
-                  {/* Petit sous-texte d’explication */}
+                  {/* Petit sous-texte d'explication */}
                   {elapsed < 35 ? (
                     <p className="text-xs text-muted-foreground/80 text-center">
                       Cette étape peut prendre jusqu'à 35 secondes.
@@ -185,7 +178,7 @@ function OnBoardingComponent() {
                   ) : (
                     <p className="text-xs text-muted-foreground/80 text-center">
                       Si c'est un peu long, c'est normal : on compare ton visage
-                      à toutes les photos Blackout pour ne rien rater. ✨
+                      à toutes les photos Blackout pour ne rien rater.
                     </p>
                   )}
                 </div>
@@ -195,12 +188,33 @@ function OnBoardingComponent() {
             {/* Content */}
             {getUserFacesFromAllAlbumsMutation.isSuccess && (
               <>
+                {/* Header explicatif */}
+                <div className="text-center space-y-3 mb-6">
+                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-100 text-amber-800 text-sm font-medium">
+                    <span>👆</span>
+                    <span>Désélectionne les photos où ce n'est pas toi</span>
+                  </div>
+                  <p className="text-muted-foreground">
+                    Toutes les photos sont sélectionnées par défaut.
+                    <br />
+                    <strong>Clique sur celles où tu n'apparais pas</strong> pour
+                    les retirer.
+                  </p>
+                  <p className="text-xs text-muted-foreground/70">
+                    Tu auras ensuite accès à tous les albums Blackout.
+                  </p>
+                </div>
+
                 {/* Sticky top action bar */}
                 <div className="sticky top-3 z-30 mb-4">
                   <div className="mx-auto max-w-6xl rounded-2xl border bg-background/80 backdrop-blur supports-backdrop-filter:bg-background/60 shadow-sm">
                     <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2 p-2">
                       <div className="px-2 py-1 text-sm text-muted-foreground">
-                        Confirme ta sélection quand tu es prêt·e.
+                        <span className="font-medium text-foreground">
+                          {selectedCount}
+                        </span>{' '}
+                        photo{selectedCount > 1 ? 's' : ''} sélectionnée
+                        {selectedCount > 1 ? 's' : ''}
                       </div>
 
                       <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
@@ -208,11 +222,7 @@ function OnBoardingComponent() {
                           className="w-full sm:w-auto"
                           onClick={() => handleUploadSuccess()}
                         >
-                          {/* raw HTML for icon if you prefer */}
-                          <span className="inline-block mr-2" aria-hidden>
-                            ✔️
-                          </span>
-                          Valider la sélection
+                          C'est bon, valider
                           {step === 4 && (
                             <Loader2 className="ml-2 h-4 w-4 animate-spin" />
                           )}
@@ -223,10 +233,7 @@ function OnBoardingComponent() {
                           className="w-full sm:w-auto"
                           onClick={() => handleUploadSuccess()}
                         >
-                          <span className="inline-block mr-2" aria-hidden>
-                            🙈
-                          </span>
-                          Ma tête n'apparaît pas
+                          Je ne suis sur aucune photo
                         </Button>
                       </div>
                     </div>
@@ -241,8 +248,10 @@ function OnBoardingComponent() {
                     onDownloadSelected={(_, __) => {}}
                     noUi={true}
                     defaultIsFacesEmphasized={true}
+                    defaultSelectAll={true}
                     parentGetSelection={(selectedPhotoIds) => {
                       selectedFacesIdsRef.current = selectedPhotoIds
+                      setSelectedCount(selectedPhotoIds.size)
                     }}
                   />
                 </div>
@@ -254,7 +263,7 @@ function OnBoardingComponent() {
   }
 
   return (
-    <div className="container mx-auto px-4 sm:px-6 py-8 max-w-2xl">
+    <div className="container mx-auto px-4 sm:px-6 py-8 max-w-5xl">
       <div className="flex flex-col items-center gap-6">
         <h1 className="text-3xl font-bold tracking-tight">On&nbsp;Boarding</h1>
         <div className="w-full text-center">{renderStep(step)}</div>
