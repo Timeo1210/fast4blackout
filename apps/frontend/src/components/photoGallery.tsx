@@ -59,6 +59,7 @@ interface PhotoGalleryProps {
 
   showAlbumPhotos?: boolean
   handleToggleAlbumPhotos?: (value: boolean) => void
+  emptyMessage?: string
 }
 
 export const PhotoGallery = ({
@@ -73,6 +74,7 @@ export const PhotoGallery = ({
   defaultSelectAll = false,
   showAlbumPhotos = false,
   handleToggleAlbumPhotos,
+  emptyMessage,
 }: PhotoGalleryProps) => {
   const userDeviceMobile = useUserDeviceMobile()
 
@@ -378,6 +380,16 @@ export const PhotoGallery = ({
 
       {/* Zone scrollable des photos */}
       <div className="grow overflow-auto p-2 sm:p-4">
+        {emptyMessage && sortedPhotos.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center py-20 text-center">
+            <p className="text-xl font-medium text-muted-foreground">
+              {emptyMessage}
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground/70">
+              Passe en mode "Tout" pour voir toutes les photos de l'album
+            </p>
+          </div>
+        ) : (
         <div
           className={cn(
             viewMode === 'grid'
@@ -405,6 +417,7 @@ export const PhotoGallery = ({
             )
           })}
         </div>
+        )}
       </div>
 
       {/* FOOTER */}
