@@ -49,7 +49,7 @@ function RouteComponent() {
         <SignOutButton />
       </div>
 
-      <div className="grid grid-cols-1 max-w-7xl justify-items-center gap-4 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         {sortedAlbums.map((album) => (
           <AlbumCard
             key={album.id}

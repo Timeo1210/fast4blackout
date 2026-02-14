@@ -62,6 +62,23 @@ const mapItemToPhoto = (item: any): Photo => {
   }
 }
 
+// ----------------- MESSAGES VIDES -----------------
+
+const EMPTY_MESSAGES = [
+  "Dommage, tu n'étais pas là...",
+  "Aucune photo de toi, pourquoi t'es pas venu ?",
+  "Absent(e) ce jour-là ? La prochaine fois, on t'attend !",
+  "Zéro photo… T'as séché la soirée ou quoi ?",
+  'Pas de trace de toi... Tu faisais quoi de beau ?',
+  'On dirait que tu as raté un super moment !',
+  'Tu nous as manqué ! Viens la prochaine fois ',
+]
+
+const getRandomEmptyMessage = () => {
+  const index = Math.floor(Math.random() * EMPTY_MESSAGES.length)
+  return EMPTY_MESSAGES[index]
+}
+
 // ----------------- COMPONENT -----------------
 
 function RouteComponent() {
@@ -70,11 +87,15 @@ function RouteComponent() {
   const { albumTitle } = Route.useSearch()
   const userDeviceMobile = useUserDeviceMobile()
 
-  // Toutes les photos de l’album (fast API)
+  // Toutes les photos de l'album (fast API)
   const userPhotos: Array<Photo> = useMemo(
     () => loaderData.map(mapItemToPhoto),
     [loaderData],
   )
+
+  // Message aléatoire si aucune photo trouvée (mémorisé pour ne pas changer à chaque render)
+  const emptyMessage = useMemo(() => getRandomEmptyMessage(), [])
+
   const albumPhotosMutation = useMutation({
     mutationFn: async () => {
       const response = await getImagesFromAlbum({
@@ -319,6 +340,7 @@ function RouteComponent() {
         onValidateTrainingSelection={handleValidateTrainingSelection}
         showAlbumPhotos={showAlbumPhotos}
         handleToggleAlbumPhotos={handleToggleAlbumPhotos}
+        emptyMessage={userPhotos.length === 0 ? emptyMessage : undefined}
       />
     </>
   )
