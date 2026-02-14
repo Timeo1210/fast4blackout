@@ -28,7 +28,7 @@ export const AlbumCard = ({
   const [isLoading, setIsLoading] = useState(false)
 
   return (
-    <div className="w-full h-[320px] max-w-[280px] border rounded-lg shadow-sm hover:shadow-md transition-shadow flex flex-col overflow-hidden">
+    <div className="w-full h-[320px] border rounded-lg shadow-sm hover:shadow-md transition-shadow flex flex-col overflow-hidden">
       {/* Cover Image */}
       <Link
         to="/albums/$albumId"
