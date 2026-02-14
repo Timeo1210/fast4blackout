@@ -39,7 +39,7 @@ export const Route = createFileRoute('/albums/$albumId')({
         userId: context.authState.isAuthenticated
           ? context.authState.user.id
           : '',
-        threshold: 1.13,
+        threshold: parseFloat(import.meta.env.VITE_DEEPFACE_TRESHOLD) || 1.0,
       },
     })
   },
