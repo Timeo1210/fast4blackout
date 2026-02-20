@@ -7,15 +7,21 @@
 
 ## 1. Pré-requis base de données
 
+Deja fais me je donne pour le context
+
 ### 1.1 Créer la table `rejected_matches`
 
 ```sql
-CREATE TABLE public.rejected_matches (
+CREATE TABLE public.rejected_face_matches (
   user_id uuid NOT NULL REFERENCES public.users(id),
   face_id integer NOT NULL REFERENCES public.faces(id),
+  similarity float NOT NULL, -- score cosine pour traçabilité
   created_at timestamptz DEFAULT now(),
   PRIMARY KEY (user_id, face_id)
 );
+
+-- Index pour accélérer les vérifications lors des INSERT futurs
+CREATE INDEX idx_rejected_matches_user ON public.rejected_face_matches(user_id);
 ```
 
 ### 1.2 Ajouter `centroid_count` sur la table `users`
@@ -30,35 +36,16 @@ Pour les utilisateurs existants, initialiser à une valeur par défaut (ex: `10`
 UPDATE users SET centroid_count = 10 WHERE centroid_count = 0;
 ```
 
-### 1.3 Mettre à jour la vue `valid_user_image_matches`
-
-Remplacer la vue existante pour exclure les matchs rejetés :
-
-```sql
-DROP VIEW IF EXISTS valid_user_image_matches;
-
-CREATE VIEW valid_user_image_matches AS
-SELECT 
-  uf.user_id,
-  if_.image_id,
-  if_.face_id,
-  uf.similarity,
-  f.facial_area
-FROM images_faces if_
-JOIN users_faces uf ON uf.face_id = if_.face_id AND uf.similarity > 0.45
-JOIN faces f ON f.id = if_.face_id
-WHERE if_.id >= 67094
-  AND NOT EXISTS (
-    SELECT 1 FROM rejected_matches rm 
-    WHERE rm.user_id = uf.user_id AND rm.face_id = if_.face_id
-  );
-```
-
 ---
 
 ## 2. Backend — 3 endpoints
 
-### 2.1 `GET /me/photos` — Récupérer mes photos
+Les backend est a faire dans la partie frontend dans la partie services avec des createServerFn.
+Les routes ne sont juste la un titre indicatifs
+Cette section backend na rien avoir avec le dossier backend et mon serveur backend.
+Cela est juste le backend de mon frontend avec tanstack Start
+
+### 2.1 Récupérer mes photos
 
 **Auth :** Requiert un utilisateur authentifié (extraire `user_id` depuis le token Supabase).
 
@@ -66,76 +53,89 @@ WHERE if_.id >= 67094
 
 | Param | Type | Default | Description |
 |---|---|---|---|
-| `period` | `string` (enum) | `all` | Filtre temporel : `week`, `month`, `year`, `all` |
+| `period` | `string` (enum) | `all` | Filtre temporel : `week`, `month`, `all` |
 
 **Query SQL :**
 
 ```sql
-WITH user_photos AS (
-  SELECT DISTINCT ON (v.image_id)
-    v.image_id,
-    v.face_id,
-    v.similarity,
-    v.facial_area,
-    i.minio_key,
-    i.album_id,
-    a.name AS album_name,
-    a.created_at AS album_date
-  FROM valid_user_image_matches v
-  JOIN images i ON i.id = v.image_id
-  JOIN albums a ON a.id = i.album_id
-  WHERE v.user_id = :user_id
-  ORDER BY v.image_id, v.similarity DESC  -- déduplique : garde le meilleur match par image
+CREATE OR REPLACE FUNCTION get_user_images(
+  p_user_id uuid, 
+  p_period text DEFAULT 'all',
+  p_limit int DEFAULT 50, 
+  p_offset int DEFAULT 0
 )
-SELECT *,
-  CASE WHEN similarity > 0.50 THEN 'confirmed' ELSE 'possible' END AS match_tier
-FROM user_photos
-WHERE (:period = 'all'
-  OR (:period = 'week'  AND album_date >= now() - interval '7 days')
-  OR (:period = 'month' AND album_date >= now() - interval '1 month')
-  OR (:period = 'year'  AND album_date >= now() - interval '1 year')
-)
-ORDER BY match_tier ASC, album_date DESC, similarity DESC;
-```
+RETURNS json
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+  v_date_threshold timestamptz;
+  result json;
+BEGIN
+  -- 1. Calcul de la date limite en fonction de la période
+  v_date_threshold := CASE 
+    WHEN p_period = 'week'  THEN now() - interval '7 days'
+    WHEN p_period = 'month' THEN now() - interval '1 month'
+    WHEN p_period = 'year'  THEN now() - interval '1 year'
+    ELSE '1970-01-01'::timestamptz -- 'all'
+  END;
 
+  -- 2. La requête principale
+  WITH filtered_photos AS (
+    SELECT DISTINCT ON (v.image_id) -- On garde le meilleur visage par photo
+      v.image_id,
+      v.face_id,
+      v.similarity,
+      v.facial_area,
+      i.minio_key,
+      i.album_id,
+      a.name AS album_name,
+      a.created_at AS album_date,
+      -- Définition du Tier
+      CASE WHEN v.similarity > 0.50 THEN 'confirmed' ELSE 'possible' END AS match_tier
+    FROM valid_user_image_matches v -- Utilise ta vue optimisée (sans les rejets)
+    JOIN images i ON i.id = v.image_id
+    JOIN albums a ON a.id = i.album_id
+    WHERE v.user_id = p_user_id
+      AND a.created_at >= v_date_threshold -- ⚡️ Optimisation : Filtre tôt via l'index de albums
+    ORDER BY v.image_id, v.similarity DESC
+  ),
+  sorted_photos AS (
+    SELECT * FROM filtered_photos
+    ORDER BY 
+      match_tier ASC, -- 'confirmed' d'abord
+      -- ⚡️ TRI HYBRIDE :
+      -- Si confirmed : on trie par date (récent en premier)
+      -- Si possible  : on trie par score (le plus ressemblant en premier)
+      CASE WHEN match_tier = 'confirmed' THEN extract(epoch FROM album_date) ELSE similarity * 1000000 END DESC
+    LIMIT p_limit OFFSET p_offset
+  )
+  SELECT json_build_object(
+    'confirmed', COALESCE((
+      SELECT json_agg(row_to_json(sp.*)) 
+      FROM sorted_photos sp WHERE match_tier = 'confirmed'
+    ), '[]'::json),
+    'possible', COALESCE((
+      SELECT json_agg(row_to_json(sp.*)) 
+      FROM sorted_photos sp WHERE match_tier = 'possible'
+    ), '[]'::json)
+  ) INTO result;
+
+  RETURN result;
+END;
+$$;
+```
 > Note : `match_tier ASC` place 'confirmed' avant 'possible' (c < p alphabétiquement).
 
 **Réponse :**
 
-```json
-{
-  "confirmed": [
-    {
-      "image_id": 123,
-      "face_id": 456,
-      "similarity": 0.72,
-      "facial_area": {"x": 100, "y": 50, "w": 80, "h": 80},
-      "minio_key": "albums/42/img_001.jpg",
-      "album_id": 42,
-      "album_name": "Soirée Ski",
-      "album_date": "2026-02-08T00:00:00Z"
-    }
-  ],
-  "possible": [
-    {
-      "image_id": 789,
-      "face_id": 101,
-      "similarity": 0.47,
-      "facial_area": {"x": 200, "y": 80, "w": 70, "h": 70},
-      "minio_key": "albums/42/img_050.jpg",
-      "album_id": 42,
-      "album_name": "Soirée Ski",
-      "album_date": "2026-02-08T00:00:00Z"
-    }
-  ]
-}
-```
 
 Le backend sépare les deux listes côté serveur pour simplifier le frontend. Les photos `confirmed` sont triées par `album_date DESC, similarity DESC`. Les photos `possible` sont triées par `similarity DESC` (les plus probables en premier pour faciliter la review).
+Il y a une pagination, 50 par page
 
 ---
 
-### 2.2 `POST /me/photos/{face_id}/confirm` — Confirmer un match
+### 2.2 Accepter une face
 
 **Auth :** Requiert utilisateur authentifié.
 
@@ -143,60 +143,89 @@ Le backend sépare les deux listes côté serveur pour simplifier le frontend. L
 
 **Logique :**
 
-```python
-async def confirm_match(face_id: int, user_id: uuid):
-    # 1. Vérifier que ce face_id existe dans users_faces pour cet user
-    user_face = await db.fetch_one(
-        "SELECT similarity FROM users_faces WHERE user_id = :uid AND face_id = :fid",
-        {"uid": user_id, "fid": face_id}
+```sql
+CREATE OR REPLACE FUNCTION confirm_face_match(p_user_id uuid, p_face_id integer)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_user_vector vector;
+  v_face_vector vector;
+  v_new_centroid vector;
+  v_old_count integer;
+  v_new_count integer;
+  v_new_similarity float;
+BEGIN
+  -- 1. Récupérer le vecteur du nouveau visage
+  SELECT face_vector INTO v_face_vector 
+  FROM faces WHERE id = p_face_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Face ID % introuvable', p_face_id;
+  END IF;
+
+  -- 2. Récupérer et VERROUILLER l'utilisateur
+  SELECT face_vector, centroid_count 
+  INTO v_user_vector, v_old_count
+  FROM users 
+  WHERE id = p_user_id 
+  FOR UPDATE;
+
+  -- Initialisation si c'est le premier visage
+  IF v_user_vector IS NULL THEN
+    v_new_centroid := v_face_vector;
+    v_new_count := 1;
+  ELSE
+    -- Sécurisation de v_old_count s'il est null malgré la présence d'un vecteur
+    v_old_count := COALESCE(v_old_count, 0);
+    v_new_count := v_old_count + 1;
+
+    -- 3. CALCUL MATHÉMATIQUE (Moyenne pondérée via ARRAY)
+    WITH vector_elements AS (
+      SELECT 
+        u.idx,
+        -- Formule : (Ancienne_Val * Ancien_Compte + Nouvelle_Val) / Nouveau_Compte
+        ( (u.val * v_old_count) + f.val ) / v_new_count::real as calculated_val
+      FROM 
+        unnest(cast(v_user_vector as real[])) WITH ORDINALITY AS u(val, idx)
+      JOIN 
+        unnest(cast(v_face_vector as real[])) WITH ORDINALITY AS f(val, idx) 
+      ON u.idx = f.idx
     )
-    if not user_face:
-        raise HTTPException(404, "Face not found for this user")
+    -- CORRECTION CRITIQUE ICI : ORDER BY idx à l'intérieur de array_agg
+    SELECT array_agg(calculated_val ORDER BY idx)::vector INTO v_new_centroid 
+    FROM vector_elements;
+  END IF;
 
-    # 2. Récupérer le vecteur du visage
-    face = await db.fetch_one(
-        "SELECT face_vector FROM faces WHERE id = :fid",
-        {"fid": face_id}
-    )
+  -- 4. Mise à jour de la table users
+  UPDATE users 
+  SET 
+    face_vector = v_new_centroid,
+    centroid_count = v_new_count,
+    is_onboarded = true
+  WHERE id = p_user_id;
 
-    # 3. Récupérer centroïde actuel et count
-    user = await db.fetch_one(
-        "SELECT face_centroid, centroid_count FROM users WHERE id = :uid",
-        {"uid": user_id}
-    )
+  -- 5. Recalculer la similarité (1 - Cosine Distance)
+  v_new_similarity := 1 - (v_new_centroid <=> v_face_vector);
 
-    centroid = np.array(user["face_centroid"])
-    n = user["centroid_count"]
-    new_vector = np.array(face["face_vector"])
+  -- 6. Enregistrer la similarité
+  UPDATE users_faces
+  SET similarity = v_new_similarity
+  WHERE user_id = p_user_id AND face_id = p_face_id;
 
-    # 4. Running mean update
-    new_centroid = centroid + (new_vector - centroid) / (n + 1)
-
-    # 5. Sauvegarder
-    await db.execute(
-        """UPDATE users 
-           SET face_centroid = :centroid, centroid_count = :count 
-           WHERE id = :uid""",
-        {"centroid": new_centroid.tolist(), "count": n + 1, "uid": user_id}
-    )
-
-    return {"status": "confirmed", "new_centroid_count": n + 1}
+  -- 7. Retourner le résultat
+  RETURN json_build_object(
+    'success', true,
+    'new_similarity', v_new_similarity,
+    'new_count', v_new_count
+  );
+END;
+$$;
 ```
 
-**Réponse :** `200 OK`
 
-```json
-{
-  "status": "confirmed",
-  "new_centroid_count": 21
-}
-```
-
-> **Note :** La mise à jour du centroïde ne change pas les similarités déjà stockées dans `users_faces`. Les nouvelles similarités seront recalculées au prochain traitement d'album ou lors d'un batch de recalcul. Ce n'est pas bloquant pour le MVP.
-
----
-
-### 2.3 `POST /me/photos/{face_id}/reject` — Rejeter un faux positif
+### 2.3 Rejeter un faux positif
 
 **Auth :** Requiert utilisateur authentifié.
 
@@ -204,192 +233,67 @@ async def confirm_match(face_id: int, user_id: uuid):
 
 **Logique :**
 
-```python
-async def reject_match(face_id: int, user_id: uuid):
-    # 1. Vérifier que ce face_id existe dans users_faces pour cet user
-    user_face = await db.fetch_one(
-        "SELECT 1 FROM users_faces WHERE user_id = :uid AND face_id = :fid",
-        {"uid": user_id, "fid": face_id}
-    )
-    if not user_face:
-        raise HTTPException(404, "Face not found for this user")
+```sql
+CREATE OR REPLACE FUNCTION reject_face_match(p_user_id uuid, p_face_id integer)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+  -- 1. Insérer dans la Blacklist en récupérant le score AVANT suppression
+  INSERT INTO public.rejected_face_matches (user_id, face_id, similarity)
+  SELECT 
+    p_user_id, 
+    p_face_id, 
+    similarity -- On capture le score coupable ici !
+  FROM public.users_faces
+  WHERE user_id = p_user_id AND face_id = p_face_id
+  
+  -- Si jamais on appelle cette fonction sur un visage déjà supprimé ou inexistant,
+  -- on force quand même l'insertion (avec score NULL ou 0) pour sécuriser le ban.
+  ON CONFLICT (user_id, face_id) 
+  DO UPDATE SET created_at = now(); -- Simple mise à jour pour dire "toujours banni"
 
-    # 2. Insérer dans rejected_matches (ON CONFLICT ignore si déjà rejeté)
-    await db.execute(
-        """INSERT INTO rejected_matches (user_id, face_id) 
-           VALUES (:uid, :fid) 
-           ON CONFLICT DO NOTHING""",
-        {"uid": user_id, "fid": face_id}
-    )
+  -- 2. Supprimer de la liste active (Clean)
+  DELETE FROM public.users_faces
+  WHERE user_id = p_user_id AND face_id = p_face_id;
 
-    return {"status": "rejected"}
+END;
+$$;
 ```
-
-**Réponse :** `200 OK`
-
-```json
-{
-  "status": "rejected"
-}
-```
-
-La photo disparaît automatiquement des résultats car la vue `valid_user_image_matches` exclut les `rejected_matches`.
 
 ---
 
 ## 3. Frontend
 
-### 3.1 Fichiers à créer / modifier
+### 3.2 Schémas Zod (`user-images.schema.ts`)
 
-```
-apps/frontend/src/
-├── routes/
-│   └── my-photos.tsx              # CRÉER — nouvelle route TanStack Router
-├── components/
-│   ├── myPhotosGrid.tsx           # CRÉER — grille principale de photos confirmed
-│   ├── possiblePhotosSection.tsx  # CRÉER — section collapsible des photos possibles
-│   └── feedbackButtons.tsx        # CRÉER — boutons confirmer/rejeter
-├── services/
-│   ├── my-photos.api.ts           # CRÉER — appels API
-│   ├── my-photos.schema.ts        # CRÉER — schémas Zod
-│   └── queries.ts                 # MODIFIER — ajouter les query keys
-└── routes/__root.tsx              # MODIFIER — ajouter tab navigation
-```
+Fait des schemas ZOD
 
-### 3.2 Schémas Zod (`my-photos.schema.ts`)
+### 3.3 API calls (`user-images.api.ts`)
 
-```typescript
-import { z } from "zod";
-
-const PhotoMatchSchema = z.object({
-  image_id: z.number(),
-  face_id: z.number(),
-  similarity: z.number(),
-  facial_area: z.object({
-    x: z.number(),
-    y: z.number(),
-    w: z.number(),
-    h: z.number(),
-  }),
-  minio_key: z.string(),
-  album_id: z.number(),
-  album_name: z.string(),
-  album_date: z.string(),
-});
-
-export const MyPhotosResponseSchema = z.object({
-  confirmed: z.array(PhotoMatchSchema),
-  possible: z.array(PhotoMatchSchema),
-});
-
-export type PhotoMatch = z.infer<typeof PhotoMatchSchema>;
-export type MyPhotosResponse = z.infer<typeof MyPhotosResponseSchema>;
-
-export const PeriodEnum = z.enum(["all", "week", "month", "year"]);
-export type Period = z.infer<typeof PeriodEnum>;
-```
-
-### 3.3 API calls (`my-photos.api.ts`)
-
-```typescript
-import { MyPhotosResponseSchema, type Period } from "./my-photos.schema";
-
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL;
-
-export async function fetchMyPhotos(token: string, period: Period = "all") {
-  const res = await fetch(`${BACKEND_URL}/me/photos?period=${period}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error("Failed to fetch photos");
-  const data = await res.json();
-  return MyPhotosResponseSchema.parse(data);
-}
-
-export async function confirmMatch(token: string, faceId: number) {
-  const res = await fetch(`${BACKEND_URL}/me/photos/${faceId}/confirm`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error("Failed to confirm match");
-  return res.json();
-}
-
-export async function rejectMatch(token: string, faceId: number) {
-  const res = await fetch(`${BACKEND_URL}/me/photos/${faceId}/reject`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error("Failed to reject match");
-  return res.json();
-}
-```
+Ecrit la logique metier ici
 
 ### 3.4 TanStack Query keys (`queries.ts` — à ajouter)
 
-```typescript
-import { queryOptions } from "@tanstack/react-query";
-import { fetchMyPhotos, type Period } from "./my-photos.api";
+ajoute des queries si besoin
 
-export const myPhotosQuery = (token: string, period: Period = "all") =>
-  queryOptions({
-    queryKey: ["my-photos", period],
-    queryFn: () => fetchMyPhotos(token, period),
-  });
-```
+### 3.5 Route (`routes/my-images.tsx`)
 
-### 3.5 Route (`routes/my-photos.tsx`)
+Voici la route ou l'utilisateur accedera a ses photos trouver
 
-```typescript
-import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
-import { PeriodEnum } from "../services/my-photos.schema";
-
-// Search params validation
-const searchSchema = z.object({
-  period: PeriodEnum.default("all"),
-});
-
-export const Route = createFileRoute("/my-photos")({
-  validateSearch: searchSchema,
-  // Ajouter beforeLoad guard pour auth (copier le pattern de dashboard.tsx)
-  component: MyPhotosPage,
-});
-
-function MyPhotosPage() {
-  // Voir section 3.7 pour le composant
-}
-```
-
-### 3.6 Navigation — Modifier `__root.tsx`
-
-Ajouter la navigation 3 tabs. Le layout doit inclure :
-
-```
-[Mes photos]       [Mes amis]        [Albums]
- /my-photos         /friends          /dashboard (existant)
-```
-
-- Tab "Albums" (`/dashboard`) = page par défaut après login
-- Tab "Mes photos" (`/my-photos`) = nouvelle page
-- Tab "Mes amis" (`/friends`) = à implémenter plus tard, lien désactivé pour l'instant
-
-Utiliser un composant de navigation bottom-bar (mobile-first) avec Lucide icons :
-- `ImageIcon` pour Mes Photos
-- `UsersIcon` pour Mes Amis
-- `FolderIcon` pour Albums
-
-### 3.7 Composant page `MyPhotosPage`
+### 3.7 Composant page `MyImagesPage`
 
 **Structure du composant :**
 
 ```
-MyPhotosPage
+MyImagesPage
 ├── Header : titre + compteur + filtre période (dropdown)
-├── MyPhotosGrid : grille de photos confirmed
+├── MyImagesGrid : grille de photos confirmed
 │   └── PhotoCard (existant, à réutiliser) × N
 │       └── petit label album_name en dessous
-└── PossiblePhotosSection : section collapsible
-    └── PhotoCard × N
+└── PossibleImagesSection : section collapsible
+    └── ImageCard × N
         └── FeedbackButtons (✓ Moi / ✗ Pas moi)
 ```
 
@@ -397,15 +301,18 @@ MyPhotosPage
 
 1. **Header**
    - Titre "Mes Photos" + compteur `(47)` = nombre de photos confirmed
-   - Dropdown filtre : Toutes / Cette semaine / Ce mois / Cette année
+   - Dropdown filtre : Toutes / Cette semaine / Ce mois
    - Le filtre modifie le search param `?period=` et refetch la query
+   - Attention a la pagination
 
 2. **Grille principale** (photos confirmed, similarity > 0.50)
    - Grille responsive : 2 colonnes mobile, 3 tablette, 4 desktop
    - Chaque photo montre l'image + le nom de l'album en petit en dessous (texte gris, taille réduite)
    - Tri déjà fait côté serveur : `album_date DESC, similarity DESC`
-   - Clic sur photo → naviguer vers la page album : `/albums/${album_id}`
+   - Clic sur le nom de l'album -> naviguer vers la page album : `/albums/${album_id}`
+   - Clic sur la photo -> Vois la photo en plus grand, possibiliter de telechargement manuel
    - Sélection multiple possible (checkbox) pour téléchargement groupé
+
 
 3. **Section "Photos possibles"** (similarity 0.45–0.50)
    - **Collapsed par défaut** — afficher un bouton/header cliquable :
@@ -413,18 +320,18 @@ MyPhotosPage
    - Au clic, la section s'expand et montre les photos dans la même grille
    - Tri côté serveur : `similarity DESC` (plus probable en premier)
    - Chaque photo a deux boutons de feedback :
-     - `[✓ C'est moi]` → appelle `POST /me/photos/{face_id}/confirm`
-     - `[✗ Pas moi]` → appelle `POST /me/photos/{face_id}/reject`
+     - `[✓ C'est moi]` → appelle Accepeter une face `
+     - `[✗ Pas moi]` → appelle Rejeter une face
 
 4. **Feedback — Comportement optimistic update**
    - Au clic sur "C'est moi" :
      - Retirer la photo de `possible` et l'ajouter à `confirmed` (optimistic)
-     - Appeler `confirmMatch()` en background
+     - Appeler Accepter une face en background
      - Toast succès (Sonner) : "Photo confirmée ✓"
      - Si erreur → rollback et toast erreur
    - Au clic sur "Pas moi" :
      - Retirer la photo de `possible` avec animation de disparition
-     - Appeler `rejectMatch()` en background
+     - Appeler Rejeter une face en background
      - Toast : "Photo retirée"
      - Si erreur → rollback et toast erreur
 
@@ -443,27 +350,4 @@ Les photos sont stockées sur MinIO. Le `minio_key` retourné par l'API doit êt
 
 Si le système actuel fetch les presigned URLs une par une, envisager un endpoint batch ou passer les URLs directement depuis le backend dans la réponse de `/me/photos`.
 
----
-
-## 4. Récapitulatif des tâches (dans l'ordre)
-
-### Base de données
-- [ ] `CREATE TABLE rejected_matches`
-- [ ] `ALTER TABLE users ADD COLUMN centroid_count`
-- [ ] `UPDATE users SET centroid_count = 10` (migration initiale)
-- [ ] `DROP + CREATE VIEW valid_user_image_matches` (avec exclusion rejected)
-
-### Backend
-- [ ] Endpoint `GET /me/photos` avec query SQL + filtre période
-- [ ] Endpoint `POST /me/photos/{face_id}/confirm` avec running mean
-- [ ] Endpoint `POST /me/photos/{face_id}/reject` avec insert rejected
-
-### Frontend
-- [ ] Schéma Zod + API calls (`my-photos.schema.ts`, `my-photos.api.ts`)
-- [ ] Query TanStack dans `queries.ts`
-- [ ] Route `/my-photos` (`routes/my-photos.tsx`)
-- [ ] Composant `MyPhotosGrid` (grille photos confirmed)
-- [ ] Composant `PossiblePhotosSection` (section collapsible)
-- [ ] Composant `FeedbackButtons` (confirmer/rejeter avec optimistic update)
-- [ ] Modifier `__root.tsx` : navigation 3 tabs (bottom bar)
-- [ ] Gestion presigned URLs (réutiliser pattern existant)
+Fais attention en logique metier pas de mentions de photo ou photos seulement images ou image, le terme photo est utiliser que pour l'affichage pour l'utilisateur.

@@ -1,10 +1,11 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { Loader2 } from 'lucide-react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { Loader2, Camera } from 'lucide-react'
 import { toast } from 'sonner'
 import { beforeLoadAuth } from '@/services/auth.api'
 import { useAlbums, useAlbumsCoverImages } from '@/services/queries'
 import { AlbumCard } from '@/components/albumCard'
 import { SignOutButton } from '@/components/auth/SignOut'
+import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/dashboard')({
   component: RouteComponent,
@@ -44,9 +45,17 @@ function RouteComponent() {
 
   return (
     <div className="container mx-auto px-4 sm:px-6 py-8">
-      <div className="flex gap-5">
-        <h1 className="text-2xl font-bold mb-6">Albums de BlackOut</h1>
-        <SignOutButton />
+      <div className="flex items-center gap-4 mb-6">
+        <h1 className="text-2xl font-bold">Albums de BlackOut</h1>
+        <div className="flex items-center gap-2 ml-auto">
+          <Link to="/my-photos" search={{ period: 'all' }}>
+            <Button variant="outline" size="sm">
+              <Camera className="h-4 w-4 mr-2" />
+              Mes Photos
+            </Button>
+          </Link>
+          <SignOutButton />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
