@@ -60,10 +60,13 @@ def get_imgs_from_albums(album_urls: list, cookies: list = None) -> list:
 
     options = webdriver.ChromeOptions()
     if config.SCRAPER_HEADLESS:
-        options.add_argument("--headless")  # Run in headless mode
+        options.add_argument("--headless=new")
 
     options.add_argument("--no-sandbox")
     options.add_argument("--disable-dev-shm-usage")
+    options.add_argument("--disable-gpu")
+    options.add_argument("--remote-debugging-port=9222")
+    options.add_argument("--disable-software-rasterizer")
 
     options.add_experimental_option(
         "prefs", {"profile.default_content_setting_values.notifications": 2} # 2 to block notifications, 1 to allow

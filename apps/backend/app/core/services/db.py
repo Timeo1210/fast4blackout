@@ -226,6 +226,32 @@ async def touch_album(album_id: str):
         logger.error(f"Error updating album updated_at timestamp for {album_id}: {e}")
         return False
     
+async def update_album_url(album_id: int, album_url):
+    """
+    Update the album_url field for a given album.
+    Pass None to hide the album from the frontend.
+    """
+    supabase = await get_supabase_client()
+    try:
+        await supabase.from_('albums').update({'album_url': album_url}).eq('id', album_id).execute()
+        return True
+    except Exception as e:
+        logger.error(f"Error updating album_url for album {album_id}: {e}")
+        return False
+
+async def delete_album(album_id: int):
+    """
+    Delete an album and its images (cascade) from the database.
+    """
+    supabase = await get_supabase_client()
+    try:
+        await supabase.from_('images').delete().eq('album_id', album_id).execute()
+        await supabase.from_('albums').delete().eq('id', album_id).execute()
+        return True
+    except Exception as e:
+        logger.error(f"Error deleting album {album_id}: {e}")
+        return False
+
 async def insert_album(album_data: dict):
     """
     Insert a new album into the database.
