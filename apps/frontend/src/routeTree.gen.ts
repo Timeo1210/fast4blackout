@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as OnBoardingRouteImport } from './routes/on-boarding'
+import { Route as MyPhotosRouteImport } from './routes/my-photos'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
@@ -31,6 +32,11 @@ const SignInRoute = SignInRouteImport.update({
 const OnBoardingRoute = OnBoardingRouteImport.update({
   id: '/on-boarding',
   path: '/on-boarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyPhotosRoute = MyPhotosRouteImport.update({
+  id: '/my-photos',
+  path: '/my-photos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -62,6 +68,7 @@ const AlbumsAlbumIdRoute = AlbumsAlbumIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/my-photos': typeof MyPhotosRoute
   '/on-boarding': typeof OnBoardingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/my-photos': typeof MyPhotosRoute
   '/on-boarding': typeof OnBoardingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -83,6 +91,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/my-photos': typeof MyPhotosRoute
   '/on-boarding': typeof OnBoardingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
@@ -95,6 +104,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/dashboard'
+    | '/my-photos'
     | '/on-boarding'
     | '/sign-in'
     | '/sign-up'
@@ -105,6 +115,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/dashboard'
+    | '/my-photos'
     | '/on-boarding'
     | '/sign-in'
     | '/sign-up'
@@ -115,6 +126,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/dashboard'
+    | '/my-photos'
     | '/on-boarding'
     | '/sign-in'
     | '/sign-up'
@@ -126,6 +138,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRoute: typeof DashboardRoute
+  MyPhotosRoute: typeof MyPhotosRoute
   OnBoardingRoute: typeof OnBoardingRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
@@ -155,6 +168,13 @@ declare module '@tanstack/react-router' {
       path: '/on-boarding'
       fullPath: '/on-boarding'
       preLoaderRoute: typeof OnBoardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-photos': {
+      id: '/my-photos'
+      path: '/my-photos'
+      fullPath: '/my-photos'
+      preLoaderRoute: typeof MyPhotosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -198,6 +218,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRoute: DashboardRoute,
+  MyPhotosRoute: MyPhotosRoute,
   OnBoardingRoute: OnBoardingRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
