@@ -66,13 +66,21 @@ def get_imgs_from_albums(album_urls: list, cookies: list = None) -> list:
     options.add_argument("--disable-gpu")
     options.add_argument("--disable-software-rasterizer")
     options.add_argument("--disable-extensions")
+    options.add_argument("--single-process")
+    options.add_argument("--disable-setuid-sandbox")
+    options.add_argument("--remote-debugging-pipe")
 
     options.add_experimental_option(
         "prefs", {"profile.default_content_setting_values.notifications": 2} # 2 to block notifications, 1 to allow
     )
 
+    service = webdriver.ChromeService(
+        log_output="/app/logs/chromedriver.log",
+        service_args=["--verbose"],
+    )
+
     try:
-        driver = webdriver.Chrome(options=options)
+        driver = webdriver.Chrome(options=options, service=service)
     except Exception as e:
         logger.error(f"Failed to start Chrome: {e}")
         raise
@@ -125,7 +133,7 @@ def _get_imgs_from_album(driver, album_url: str) -> list:
 async def get_imgs_from_albums_async(album_urls: list, cookies: list = None):
     """
     Async extracts image URLs from a list of album URLs.
-    Runs in a separate process to avoid Chrome crashing inside uvicorn's threadpool.
+    Runs in a separate thread to avoid blocking the event loop.
 
     Args:
         album_urls (list): A list of album URLs to scrape.
@@ -134,7 +142,7 @@ async def get_imgs_from_albums_async(album_urls: list, cookies: list = None):
     """
     import concurrent.futures
     loop = asyncio.get_event_loop()
-    with concurrent.futures.ProcessPoolExecutor(max_workers=1) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
         return await loop.run_in_executor(executor, get_imgs_from_albums, album_urls, cookies)
 
 
