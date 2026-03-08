@@ -280,6 +280,27 @@ async def get_img_from_id(img_id: str):
         logger.error(f"Error fetching image with ID {img_id}: {e}")
         return None
     
+async def batch_update_images_minio_keys(updates: list[dict]):
+    """
+    Batch update minio_key for multiple images.
+
+    Args:
+        updates: List of dicts with 'id' and 'minio_key' keys.
+
+    Returns:
+        bool: True if successful, False otherwise.
+    """
+    if not updates:
+        return True
+
+    supabase = await get_supabase_client()
+    try:
+        await supabase.from_('images').upsert(updates).execute()
+        return True
+    except Exception as e:
+        logger.error(f"Error batch updating minio_keys: {e}")
+        return False
+
 async def get_faces_from_image(img_id: str):
     """
     Fetch face data from an image by its ID.

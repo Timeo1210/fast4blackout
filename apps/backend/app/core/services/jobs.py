@@ -1,6 +1,6 @@
-from app.core.services.db import batch_insert_album_imgs, batch_update_album_imgs_url, delete_faces, get_album_imgs, get_albums_from_album_urls, get_expired_albums, get_faces_from_image, get_img_from_id, insert_album, touch_album, upsert_face_centroid, upsert_faces, upsert_image, upsert_images_faces
+from app.core.services.db import batch_insert_album_imgs, batch_update_album_imgs_url, batch_update_images_minio_keys, delete_faces, get_album_imgs, get_albums_from_album_urls, get_expired_albums, get_faces_from_image, get_img_from_id, insert_album, touch_album, upsert_face_centroid, upsert_faces, upsert_image, upsert_images_faces
 from app.core.services.face import process_face_image_async
-from app.core.services.minio import generate_presigned_url_from_minio_key
+from app.core.services.minio import generate_presigned_url_from_minio_key, upload_image_to_minio
 import logging
 
 from app.core.services.scrapper import get_content_from_img_url, get_imgs_from_albums, get_imgs_from_albums_async
@@ -87,6 +87,82 @@ async def add_album(album_data: dict):
 
     return album
     
+
+async def add_album_with_minio(album_data: dict):
+    """
+    Full pipeline: insert album → scrape → insert images → upload to MinIO → update minio_keys → process faces.
+    Each step logs errors so failures are traceable.
+    """
+    album = None
+    album_imgs_url = None
+    album_imgs = None
+
+    # Step 1: Insert album in DB
+    try:
+        album = await insert_album(album_data)
+        if not album:
+            raise ValueError("insert_album returned None")
+        logger.info(f"[add_album_with_minio] Step 1/6 — Album inserted: id={album['id']}, name={album_data['name']}")
+    except Exception as e:
+        logger.error(f"[add_album_with_minio] Step 1/6 FAILED — Could not insert album '{album_data.get('name')}': {e}")
+        raise
+
+    # Step 2: Scrape image URLs from Facebook
+    try:
+        albums_imgs_url = await get_imgs_from_albums_async([album_data['album_url']])
+        album_imgs_url = albums_imgs_url[0] if albums_imgs_url else []
+        if not album_imgs_url:
+            raise ValueError(f"No images found for album: {album_data['name']}")
+        logger.info(f"[add_album_with_minio] Step 2/6 — Scraped {len(album_imgs_url)} image URLs")
+    except Exception as e:
+        logger.error(f"[add_album_with_minio] Step 2/6 FAILED — Scraping failed for album {album['id']}: {e}")
+        raise
+
+    # Step 3: Insert images in DB
+    try:
+        album_imgs = await batch_insert_album_imgs(album['id'], album_imgs_url)
+        if not album_imgs:
+            raise ValueError(f"No images inserted for album: {album_data['name']}")
+        # Sort by id to guarantee order matches scraped URLs
+        album_imgs = sorted(album_imgs, key=lambda img: img['id'])
+        logger.info(f"[add_album_with_minio] Step 3/6 — Inserted {len(album_imgs)} images in DB")
+    except Exception as e:
+        logger.error(f"[add_album_with_minio] Step 3/6 FAILED — Could not insert images for album {album['id']}: {e}")
+        raise
+
+    # Step 4: Download each image and upload to MinIO
+    minio_updates = []
+    try:
+        for idx, img in enumerate(album_imgs):
+            img_url = album_imgs_url[idx]
+            img_content = await get_content_from_img_url(img_url)
+            minio_key = await upload_image_to_minio(img_content, album['id'], idx)
+            minio_updates.append({'id': img['id'], 'minio_key': minio_key})
+            logger.info(f"[add_album_with_minio] Step 4/6 — Uploaded image {idx + 1}/{len(album_imgs)} to MinIO")
+    except Exception as e:
+        logger.error(f"[add_album_with_minio] Step 4/6 FAILED — Upload failed at image {len(minio_updates) + 1}/{len(album_imgs)} for album {album['id']}: {e}")
+        raise
+
+    # Step 5: Batch update minio_keys in DB
+    try:
+        success = await batch_update_images_minio_keys(minio_updates)
+        if not success:
+            raise ValueError("batch_update_images_minio_keys returned False")
+        logger.info(f"[add_album_with_minio] Step 5/6 — Updated {len(minio_updates)} minio_keys in DB")
+    except Exception as e:
+        logger.error(f"[add_album_with_minio] Step 5/6 FAILED — Could not update minio_keys for album {album['id']}: {e}")
+        raise
+
+    # Step 6: Process faces from MinIO
+    try:
+        await process_album_imgs(album_id=album['id'], use_minio=True)
+        logger.info(f"[add_album_with_minio] Step 6/6 — Face processing complete for album {album['id']}")
+    except Exception as e:
+        logger.error(f"[add_album_with_minio] Step 6/6 FAILED — Face processing failed for album {album['id']}: {e}")
+        raise
+
+    return album
+
 
 async def process_album_imgs(album_id, start_img_id=None, use_minio=False, allow_face_count_increase=False, allow_face_count_decrease=False):
     """

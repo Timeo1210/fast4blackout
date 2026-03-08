@@ -1,5 +1,10 @@
+import io
+import uuid
+import asyncio
 import boto3
 from botocore.config import Config as BotoConfig
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi.concurrency import run_in_threadpool
 from app.config.env_config import config
 import logging
 
@@ -59,3 +64,60 @@ def generate_presigned_url_from_minio_key(minio_key: str, bucket: str = None, tt
     except Exception as e:
         logger.error(f"Error generating presigned URL for key {minio_key}: {e}")
         raise e
+
+
+async def upload_image_to_minio(
+    image_content: bytes,
+    album_id: int,
+    idx: int,
+    bucket: str = None,
+    max_retries: int = 3,
+) -> str:
+    """
+    Upload image bytes to MinIO with exponential backoff retry.
+
+    Args:
+        image_content: Raw image bytes.
+        album_id: Album ID (used as folder prefix).
+        idx: Image index within the album (for ordered key naming).
+        bucket: Bucket name (defaults to MINIO_BUCKET from config).
+        max_retries: Max retry attempts on transient errors.
+
+    Returns:
+        The minio_key string for the uploaded object.
+    """
+    bucket_name = bucket or config.MINIO_BUCKET
+    if not bucket_name:
+        raise ValueError("MinIO bucket is not configured")
+
+    minio_key = f"{album_id}/{idx:04d}_{uuid.uuid4().hex}.jpg"
+    client = get_s3_client()
+
+    last_exception = None
+    for attempt in range(max_retries):
+        try:
+            await run_in_threadpool(
+                client.put_object,
+                Bucket=bucket_name,
+                Key=minio_key,
+                Body=image_content,
+                ContentType="image/jpeg",
+            )
+            return minio_key
+        except (BotoCoreError, ClientError) as e:
+            last_exception = e
+            if attempt < max_retries - 1:
+                wait_time = 2 ** attempt  # 1s, 2s, 4s
+                logger.warning(
+                    f"MinIO upload failed (attempt {attempt + 1}/{max_retries}), "
+                    f"retrying in {wait_time}s for key {minio_key}: {e}"
+                )
+                await asyncio.sleep(wait_time)
+            else:
+                logger.error(f"MinIO upload failed after {max_retries} attempts for key {minio_key}: {e}")
+                raise e
+        except Exception as e:
+            logger.error(f"Unexpected error uploading to MinIO key {minio_key}: {e}")
+            raise e
+
+    raise last_exception

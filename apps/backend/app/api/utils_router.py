@@ -1,8 +1,10 @@
-from typing import Annotated
+from typing import Annotated, List
 from fastapi import APIRouter, HTTPException, Request, Depends, File, UploadFile, Form
-from app.core.services.jobs import add_album, process_album_imgs, process_image, update_album_imgs_url
+from pydantic import BaseModel
+from app.core.services.jobs import add_album, add_album_with_minio, process_album_imgs, process_image, update_album_imgs_url
 from app.core.dependencies.auth_dep import require_token
 from app.core.services.scrapper import get_imgs_from_albums
+from app.config.env_config import config
 import logging
 import asyncio
 
@@ -58,4 +60,39 @@ async def scraper_test():
     # })
 
     # return {'success': True, 'message': 'Scraper test endpoint', 'data': imgUrls}
+
+
+class AddAlbumWithMinioRequest(BaseModel):
+    name: str
+    facebook_url: str
+
+@router.post("/add-album-with-minio", dependencies=[Depends(require_token)])
+async def add_album_with_minio_route(body: AddAlbumWithMinioRequest):
+    logger.info(f"Adding album with MinIO: name={body.name}, url={body.facebook_url}")
+    try:
+        album = await add_album_with_minio({"name": body.name, "album_url": body.facebook_url})
+        return {"success": True, "message": f"Album '{body.name}' added, uploaded to MinIO, and processed.", "data": album}
+    except Exception as e:
+        logger.error(f"add-album-with-minio failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class UpdateScraperCookiesRequest(BaseModel):
+    cookies: List[dict]
+
+@router.post("/update-scraper-cookies", dependencies=[Depends(require_token)])
+async def update_scraper_cookies(body: UpdateScraperCookiesRequest):
+    """Update scraper cookies at runtime without restarting the server."""
+    logger.info(f"Updating scraper cookies ({len(body.cookies)} cookies received)")
+    try:
+        # Normalize sameSite like load_scrapper_cookies does
+        for cookie in body.cookies:
+            if 'sameSite' not in cookie or cookie['sameSite'] not in ["Strict", "Lax", "None"]:
+                cookie['sameSite'] = 'Lax'
+        config.SCRAPER_COOKIES = body.cookies
+        logger.info("Scraper cookies updated successfully")
+        return {"success": True, "message": f"Scraper cookies updated ({len(body.cookies)} cookies)."}
+    except Exception as e:
+        logger.error(f"Failed to update scraper cookies: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
