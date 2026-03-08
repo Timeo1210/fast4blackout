@@ -321,7 +321,8 @@ async def batch_update_images_minio_keys(updates: list[dict]):
 
     supabase = await get_supabase_client()
     try:
-        await supabase.from_('images').upsert(updates).execute()
+        for update in updates:
+            await supabase.from_('images').update({'minio_key': update['minio_key']}).eq('id', update['id']).execute()
         return True
     except Exception as e:
         logger.error(f"Error batch updating minio_keys: {e}")
