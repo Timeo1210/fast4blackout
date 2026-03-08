@@ -7,7 +7,6 @@ from selenium.webdriver.common.by import By
 import time
 import logging
 import requests
-from fastapi.concurrency import run_in_threadpool
 import httpx
 client = httpx.AsyncClient()
 
@@ -67,8 +66,6 @@ def get_imgs_from_albums(album_urls: list, cookies: list = None) -> list:
     options.add_argument("--disable-gpu")
     options.add_argument("--disable-software-rasterizer")
     options.add_argument("--disable-extensions")
-    options.add_argument("--disable-setuid-sandbox")
-    options.add_argument("--single-process")
 
     options.add_experimental_option(
         "prefs", {"profile.default_content_setting_values.notifications": 2} # 2 to block notifications, 1 to allow
@@ -128,13 +125,17 @@ def _get_imgs_from_album(driver, album_url: str) -> list:
 async def get_imgs_from_albums_async(album_urls: list, cookies: list = None):
     """
     Async extracts image URLs from a list of album URLs.
-    
+    Runs in a separate process to avoid Chrome crashing inside uvicorn's threadpool.
+
     Args:
         album_urls (list): A list of album URLs to scrape.
     Returns:
         list: A list of image URLs found in all albums.
     """
-    return await run_in_threadpool(get_imgs_from_albums, album_urls, cookies)
+    import concurrent.futures
+    loop = asyncio.get_event_loop()
+    with concurrent.futures.ProcessPoolExecutor(max_workers=1) as executor:
+        return await loop.run_in_executor(executor, get_imgs_from_albums, album_urls, cookies)
 
 
 async def get_content_from_img_url(img_url: str, max_retries: int = 3) -> bytes:
