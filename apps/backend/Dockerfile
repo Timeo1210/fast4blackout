@@ -47,6 +47,10 @@ ENV PATH="/app/.venv/bin:$PATH"
 # Copie du code source
 COPY . .
 
+# Pre-download chromedriver at build time with correct permissions
+RUN python -c "from selenium import webdriver; o = webdriver.ChromeOptions(); o.add_argument('--headless=new'); o.add_argument('--no-sandbox'); d = webdriver.Chrome(options=o); d.quit()" \
+    && chmod -R 755 /root/.cache/selenium/
+
 # Création du dossier logs (sera monté comme volume en production)
 RUN mkdir -p /app/logs
 
