@@ -66,9 +66,7 @@ def get_imgs_from_albums(album_urls: list, cookies: list = None) -> list:
     options.add_argument("--disable-gpu")
     options.add_argument("--disable-software-rasterizer")
     options.add_argument("--disable-extensions")
-    options.add_argument("--single-process")
     options.add_argument("--disable-setuid-sandbox")
-    options.add_argument("--remote-debugging-pipe")
 
     options.add_experimental_option(
         "prefs", {"profile.default_content_setting_values.notifications": 2} # 2 to block notifications, 1 to allow
