@@ -73,7 +73,7 @@ def get_imgs_from_albums(album_urls: list, cookies: list = None) -> list:
     )
 
     service = webdriver.ChromeService(
-        log_output="/app/logs/chromedriver.log",
+        log_output=open("/app/logs/chromedriver.log", "w"),
         service_args=["--verbose"],
     )
 
