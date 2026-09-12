@@ -10,7 +10,9 @@ import { getSupabaseServerClient } from '@/lib/supabase'
 import { populateImageUrls } from '@/lib/utils'
 
 export const getAlbums = createServerFn().handler(async () => {
-  const { data, error } = await getSupabaseServerClient()
+  const supabase = getSupabaseServerClient()
+
+  const { data, error } = await supabase
     .from('albums')
     .select('*')
     .gte('id', parseInt(process.env.START_ALBUM_ID || '140'))
@@ -20,7 +22,23 @@ export const getAlbums = createServerFn().handler(async () => {
     throw new Error(error.message)
   }
 
-  return data
+  // An album queued from the admin keeps its URL while it is being processed,
+  // so it is hidden here until its task is done — nobody browses an album whose
+  // photos are still being uploaded and analysed.
+  const { data: unfinishedTasks, error: tasksError } = await supabase
+    .from('tasks')
+    .select('album_id')
+    .neq('status', 'done')
+
+  if (tasksError) {
+    throw new Error(tasksError.message)
+  }
+
+  const unfinishedAlbumIds = new Set(
+    unfinishedTasks.map((task) => task.album_id),
+  )
+
+  return data.filter((album) => !unfinishedAlbumIds.has(album.id))
 })
 
 export const getCoverPhotoForAlbums = createServerFn()
