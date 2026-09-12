@@ -3,6 +3,8 @@ from fastapi import APIRouter, HTTPException, Request, Depends, File, UploadFile
 from pydantic import BaseModel
 from app.core.services.jobs import add_album, add_album_with_minio, process_album_imgs, process_image, update_album_imgs_url
 from app.core.dependencies.auth_dep import require_token
+from app.core.services.cookies import DEFAULT_FB_ACCOUNT_NAME, normalize_cookies
+from app.core.services.db import upsert_fb_account
 from app.core.services.scrapper import get_imgs_from_albums
 from app.config.env_config import config
 import logging
@@ -82,16 +84,20 @@ class UpdateScraperCookiesRequest(BaseModel):
 
 @router.post("/update-scraper-cookies", dependencies=[Depends(require_token)])
 async def update_scraper_cookies(body: UpdateScraperCookiesRequest):
-    """Update scraper cookies at runtime without restarting the server."""
+    """
+    Update scraper cookies at runtime without restarting the server.
+
+    Persists them on the default Facebook account too: the scraper reads its
+    cookies from `fb_accounts` first, so an in-memory update alone would be
+    ignored as soon as an account exists.
+    """
     logger.info(f"Updating scraper cookies ({len(body.cookies)} cookies received)")
     try:
-        # Normalize sameSite like load_scrapper_cookies does
-        for cookie in body.cookies:
-            if 'sameSite' not in cookie or cookie['sameSite'] not in ["Strict", "Lax", "None"]:
-                cookie['sameSite'] = 'Lax'
-        config.SCRAPER_COOKIES = body.cookies
+        cookies = normalize_cookies(body.cookies)
+        config.SCRAPER_COOKIES = cookies
+        await upsert_fb_account(DEFAULT_FB_ACCOUNT_NAME, cookies)
         logger.info("Scraper cookies updated successfully")
-        return {"success": True, "message": f"Scraper cookies updated ({len(body.cookies)} cookies)."}
+        return {"success": True, "message": f"Scraper cookies updated ({len(cookies)} cookies)."}
     except Exception as e:
         logger.error(f"Failed to update scraper cookies: {e}")
         raise HTTPException(status_code=500, detail=str(e))

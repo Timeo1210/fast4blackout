@@ -93,7 +93,7 @@ def get_imgs_from_albums(album_urls: list, cookies: list = None) -> list:
     try:
         albums_img_urls = []
         for album_url in album_urls:
-            logger.debug(f"Scraping album: {album_url}")
+            logger.info(f"Scraping album: {album_url}")
             img_urls = _get_imgs_from_album(driver, album_url)
             albums_img_urls.append(img_urls)
     except Exception as e:
@@ -125,7 +125,7 @@ def _get_imgs_from_album(driver, album_url: str) -> list:
 
     imgUrls = [img['src'] for img in imgsDOM if 'src' in img.attrs]
 
-    logger.debug(f"Found {len(imgUrls)} images in the album {album_url}.")
+    logger.info(f"Found {len(imgUrls)} images in the album {album_url}.")
     return imgUrls
 
 async def get_imgs_from_albums_async(album_urls: list, cookies: list = None):
@@ -139,9 +139,13 @@ async def get_imgs_from_albums_async(album_urls: list, cookies: list = None):
         list: A list of image URLs found in all albums.
     """
     import concurrent.futures
+    import contextvars
     loop = asyncio.get_event_loop()
+    # Carry the context into the thread so log records emitted while scraping
+    # still land in the buffer of the task being watched in the admin UI.
+    context = contextvars.copy_context()
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-        return await loop.run_in_executor(executor, get_imgs_from_albums, album_urls, cookies)
+        return await loop.run_in_executor(executor, context.run, get_imgs_from_albums, album_urls, cookies)
 
 
 async def get_content_from_img_url(img_url: str, max_retries: int = 3) -> bytes:

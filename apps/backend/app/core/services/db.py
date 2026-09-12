@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from logging import config
 from app.core.db.session import get_supabase_client
 from app.config.env_config import config
@@ -349,4 +349,206 @@ async def get_faces_from_image(img_id: str):
         return response.data if response.data else []
     except Exception as e:
         logger.error(f"Error fetching faces for image {img_id}: {e}")
+        return []
+
+async def delete_album_imgs(album_id: int):
+    """
+    Delete every image of an album, keeping the album itself.
+
+    Used before re-running a failed album so images are not inserted twice.
+    """
+    supabase = await get_supabase_client()
+    try:
+        await supabase.from_('images').delete().eq('album_id', album_id).execute()
+        return True
+    except Exception as e:
+        logger.error(f"Error deleting images of album {album_id}: {e}")
+        return False
+
+async def get_album(album_id: int):
+    """
+    Fetch a single album by its ID.
+    """
+    supabase = await get_supabase_client()
+    try:
+        response = await supabase.from_('albums').select('*').eq('id', album_id).execute()
+        return response.data[0] if response.data else None
+    except Exception as e:
+        logger.error(f"Error fetching album {album_id}: {e}")
+        return None
+
+
+async def get_active_fb_account():
+    """
+    Fetch the account the scraper should currently use: enabled and not cooling down.
+    """
+    supabase = await get_supabase_client()
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        response = await (
+            supabase.from_('fb_accounts')
+            .select('*')
+            .eq('enabled', True)
+            .or_(f'cooldown_until.is.null,cooldown_until.lt.{now}')
+            .order('created_at')
+            .limit(1)
+            .execute()
+        )
+        return response.data[0] if response.data else None
+    except Exception as e:
+        logger.error(f"Error fetching active fb_account: {e}")
+        return None
+
+async def upsert_fb_account(name: str, cookies_json: list):
+    """
+    Create a Facebook account or replace the cookies of the existing one with that name.
+
+    Re-enables the account and clears any cooldown, since fresh cookies are the fix
+    for both a disabled and a rate-limited account.
+    """
+    supabase = await get_supabase_client()
+    try:
+        existing = await supabase.from_('fb_accounts').select('id').eq('name', name).execute()
+        if existing.data:
+            response = await (
+                supabase.from_('fb_accounts')
+                .update({'cookies_json': cookies_json, 'enabled': True, 'cooldown_until': None})
+                .eq('id', existing.data[0]['id'])
+                .execute()
+            )
+        else:
+            response = await (
+                supabase.from_('fb_accounts')
+                .insert({'name': name, 'cookies_json': cookies_json})
+                .execute()
+            )
+        return response.data[0] if response.data else None
+    except Exception as e:
+        logger.error(f"Error upserting fb_account '{name}': {e}")
+        return None
+
+
+async def create_task(album_id: int):
+    """
+    Queue an album for processing.
+    """
+    supabase = await get_supabase_client()
+    try:
+        response = await (
+            supabase.from_('tasks')
+            .insert({
+                'album_id': album_id,
+                'run_at': datetime.now(timezone.utc).isoformat(),
+                'status': 'queued',
+            })
+            .execute()
+        )
+        return response.data[0] if response.data else None
+    except Exception as e:
+        logger.error(f"Error creating task for album {album_id}: {e}")
+        return None
+
+async def get_task(task_id: int):
+    """
+    Fetch a single task with its album.
+    """
+    supabase = await get_supabase_client()
+    try:
+        response = await (
+            supabase.from_('tasks')
+            .select('*, albums(id, name, album_url)')
+            .eq('id', task_id)
+            .execute()
+        )
+        return response.data[0] if response.data else None
+    except Exception as e:
+        logger.error(f"Error fetching task {task_id}: {e}")
+        return None
+
+
+async def update_task(task_id: int, fields: dict):
+    """
+    Update a task, always refreshing updated_at.
+    """
+    supabase = await get_supabase_client()
+    try:
+        payload = {**fields, 'updated_at': datetime.now(timezone.utc).isoformat()}
+        response = await supabase.from_('tasks').update(payload).eq('id', task_id).execute()
+        return response.data[0] if response.data else None
+    except Exception as e:
+        logger.error(f"Error updating task {task_id}: {e}")
+        return None
+
+async def claim_next_task(worker_id: str, lease_minutes: int):
+    """
+    Claim the oldest due queued task and mark it running.
+
+    The update is guarded on status still being 'queued', so if another worker
+    claimed the row between the select and the update, this returns None rather
+    than running the same album twice.
+    """
+    supabase = await get_supabase_client()
+    now = datetime.now(timezone.utc)
+    try:
+        candidates = await (
+            supabase.from_('tasks')
+            .select('*')
+            .eq('status', 'queued')
+            .lte('run_at', now.isoformat())
+            .order('run_at')
+            .limit(1)
+            .execute()
+        )
+        if not candidates.data:
+            return None
+
+        task = candidates.data[0]
+        claimed = await (
+            supabase.from_('tasks')
+            .update({
+                'status': 'running',
+                'worker_id': worker_id,
+                'leased_until': (now + timedelta(minutes=lease_minutes)).isoformat(),
+                'attempts': task['attempts'] + 1,
+                'updated_at': now.isoformat(),
+            })
+            .eq('id', task['id'])
+            .eq('status', 'queued')
+            .execute()
+        )
+        return claimed.data[0] if claimed.data else None
+    except Exception as e:
+        logger.error(f"Error claiming next task: {e}")
+        return None
+
+async def fail_stale_running_tasks(include_leased: bool = False):
+    """
+    Mark as failed the tasks left running by a backend that stopped mid-job.
+
+    Their in-memory logs died with the process, so they are not retried
+    automatically: the admin decides whether to re-run them.
+
+    Args:
+        include_leased (bool): If True, also fail tasks whose lease has not
+            expired yet. Only safe at startup, where no job can be running.
+    """
+    supabase = await get_supabase_client()
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        query = (
+            supabase.from_('tasks')
+            .update({
+                'status': 'failed',
+                'last_error': 'Interrupted: the backend stopped while this album was processing.',
+                'leased_until': None,
+                'updated_at': now,
+            })
+            .eq('status', 'running')
+        )
+        if not include_leased:
+            query = query.lt('leased_until', now)
+        response = await query.execute()
+        return response.data if response.data else []
+    except Exception as e:
+        logger.error(f"Error failing stale running tasks: {e}")
         return []
