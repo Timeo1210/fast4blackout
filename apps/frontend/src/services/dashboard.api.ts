@@ -25,13 +25,18 @@ export const getAlbums = createServerFn().handler(async () => {
   // An album queued from the admin keeps its URL while it is being processed,
   // so it is hidden here until its task is done — nobody browses an album whose
   // photos are still being uploaded and analysed.
+  //
+  // This is a refinement of the album list, not a condition for having one: if
+  // the tasks query fails, the gallery still renders rather than going down
+  // with it.
   const { data: unfinishedTasks, error: tasksError } = await supabase
     .from('tasks')
     .select('album_id')
     .neq('status', 'done')
 
   if (tasksError) {
-    throw new Error(tasksError.message)
+    console.error('Could not read processing tasks:', tasksError.message)
+    return data
   }
 
   const unfinishedAlbumIds = new Set(
