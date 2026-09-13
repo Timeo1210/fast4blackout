@@ -2,3 +2,9 @@ packages:
   - 'apps/backend/**'
   - 'apps/frontend/**'
   - 'tools/**'
+
+onlyBuiltDependencies:
+  - '@vercel/speed-insights'
+  - 'esbuild'
+  - 'supabase'
+  - 'unrs-resolver'
