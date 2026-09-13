@@ -1,4 +1,6 @@
-# from app.container import Container 
+# from app.container import Container
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, Depends
 from fastapi.responses import JSONResponse
 from fastapi.middleware import Middleware
@@ -7,9 +9,17 @@ from app.core.exceptions import CustomException
 
 from app.api import router
 from app.config.logging_config import setup_logging
+from app.core.services.worker import start_worker, stop_worker
 
 # Setup logging
 logger = setup_logging()
+
+
+@asynccontextmanager
+async def lifespan(app_: FastAPI):
+    start_worker()
+    yield
+    await stop_worker()
 
 def init_routers(app_: FastAPI) -> None:
     app_.include_router(router)
@@ -63,6 +73,7 @@ def create_app() -> FastAPI:
         # docs_url=None if config.ENV == "production" else "/docs",
         # redoc_url=None if config.ENV == "production" else "/redoc",
         middleware=make_middleware(),
+        lifespan=lifespan,
     )
     init_routers(app_=app_)
     init_listeners(app_=app_)
