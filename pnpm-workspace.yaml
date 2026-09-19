@@ -2,3 +2,15 @@ packages:
   - 'apps/backend/**'
   - 'apps/frontend/**'
   - 'tools/**'
+
+allowBuilds:
+  '@vercel/speed-insights': true
+  esbuild: true
+  supabase: true
+  unrs-resolver: true
+
+onlyBuiltDependencies:
+  - '@vercel/speed-insights'
+  - 'esbuild'
+  - 'supabase'
+  - 'unrs-resolver'
