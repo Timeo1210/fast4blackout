@@ -381,6 +381,10 @@ async def get_album(album_id: int):
 async def get_active_fb_account():
     """
     Fetch the account the scraper should currently use: enabled and not cooling down.
+
+    Activation keeps a single account enabled at a time, so there is normally
+    only one candidate; the ordering just keeps the choice deterministic if an
+    older install left several enabled.
     """
     supabase = await get_supabase_client()
     now = datetime.now(timezone.utc).isoformat()
@@ -399,30 +403,69 @@ async def get_active_fb_account():
         logger.error(f"Error fetching active fb_account: {e}")
         return None
 
+async def activate_fb_account(account_id: str):
+    """
+    Make this the one account the scraper uses, disabling every other.
+
+    Exclusivity is the point: with several accounts enabled, which one the
+    scraper picked was an ordering detail nobody could see from the admin.
+    """
+    supabase = await get_supabase_client()
+    try:
+        await supabase.from_('fb_accounts').update({'enabled': False}).neq('id', account_id).execute()
+        response = await (
+            supabase.from_('fb_accounts')
+            .update({'enabled': True, 'cooldown_until': None})
+            .eq('id', account_id)
+            .execute()
+        )
+        return response.data[0] if response.data else None
+    except Exception as e:
+        logger.error(f"Error activating fb_account {account_id}: {e}")
+        return None
+
+async def delete_fb_account(account_id: str):
+    """
+    Remove a Facebook account and its cookies.
+    """
+    supabase = await get_supabase_client()
+    try:
+        await supabase.from_('fb_accounts').delete().eq('id', account_id).execute()
+        return True
+    except Exception as e:
+        logger.error(f"Error deleting fb_account {account_id}: {e}")
+        return False
+
 async def upsert_fb_account(name: str, cookies_json: list):
     """
     Create a Facebook account or replace the cookies of the existing one with that name.
 
-    Re-enables the account and clears any cooldown, since fresh cookies are the fix
-    for both a disabled and a rate-limited account.
+    The account then becomes the active one: pasting fresh cookies means "use
+    these", and silently storing them behind another account is how the scraper
+    ended up browsing as somebody else.
     """
     supabase = await get_supabase_client()
     try:
         existing = await supabase.from_('fb_accounts').select('id').eq('name', name).execute()
         if existing.data:
-            response = await (
+            account_id = existing.data[0]['id']
+            await (
                 supabase.from_('fb_accounts')
-                .update({'cookies_json': cookies_json, 'enabled': True, 'cooldown_until': None})
-                .eq('id', existing.data[0]['id'])
+                .update({'cookies_json': cookies_json})
+                .eq('id', account_id)
                 .execute()
             )
         else:
-            response = await (
+            created = await (
                 supabase.from_('fb_accounts')
                 .insert({'name': name, 'cookies_json': cookies_json})
                 .execute()
             )
-        return response.data[0] if response.data else None
+            if not created.data:
+                raise ValueError("insert returned no row")
+            account_id = created.data[0]['id']
+
+        return await activate_fb_account(account_id)
     except Exception as e:
         logger.error(f"Error upserting fb_account '{name}': {e}")
         return None

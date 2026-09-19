@@ -22,6 +22,11 @@ export const albumIdSchema = z.object({
 })
 export type albumIdSchema = z.infer<typeof albumIdSchema>
 
+export const accountIdSchema = z.object({
+  accountId: z.string().min(1),
+})
+export type accountIdSchema = z.infer<typeof accountIdSchema>
+
 export const updateCookiesSchema = z.object({
   name: z.string().min(1, 'Le nom du compte est obligatoire'),
   // The raw JSON exported from the browser extension, parsed server-side so the

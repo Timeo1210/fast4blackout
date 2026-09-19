@@ -15,9 +15,11 @@ from app.core.dependencies.auth_dep import require_token
 from app.core.services import job_logs
 from app.core.services.cookies import check_cookies_session, get_scraper_cookies, normalize_cookies
 from app.core.services.db import (
+    activate_fb_account,
     create_task,
     delete_album,
     delete_album_imgs,
+    delete_fb_account,
     get_task,
     insert_album,
     update_task,
@@ -132,3 +134,23 @@ async def update_cookies(body: UpdateCookiesRequest):
 async def check_cookies():
     """Check the cookies the scraper would use right now."""
     return {"success": True, "data": await check_cookies_session(await get_scraper_cookies())}
+
+
+@router.post("/cookies/{account_id}/activate")
+async def activate_account(account_id: str):
+    """Make this account the one the scraper browses with."""
+    account = await activate_fb_account(account_id)
+    if not account:
+        raise HTTPException(status_code=500, detail="Could not activate the account.")
+
+    logger.info(f"Facebook account '{account['name']}' is now the active one")
+    return {"success": True, "data": {"check": await check_cookies_session(normalize_cookies(account['cookies_json'] or []))}}
+
+
+@router.delete("/cookies/{account_id}")
+async def remove_account(account_id: str):
+    """Delete an account with its cookies."""
+    if not await delete_fb_account(account_id):
+        raise HTTPException(status_code=500, detail="Could not delete the account.")
+    logger.info(f"Facebook account {account_id} deleted")
+    return {"success": True}
