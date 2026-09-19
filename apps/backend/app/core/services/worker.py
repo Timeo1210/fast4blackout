@@ -87,12 +87,22 @@ async def worker_loop() -> None:
         await asyncio.sleep(config.RF_WORKER_POLL_SECONDS)
 
 
+def _log_worker_exit(task: asyncio.Task) -> None:
+    """A worker that dies takes the queue with it, so never let it die quietly."""
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error:
+        logger.error(f"Album worker stopped unexpectedly: {error}", exc_info=error)
+
+
 def start_worker() -> None:
     global _worker_task
     if _worker_task and not _worker_task.done():
         return
     job_logs.install_task_log_handler()
     _worker_task = asyncio.create_task(worker_loop())
+    _worker_task.add_done_callback(_log_worker_exit)
 
 
 async def stop_worker() -> None:

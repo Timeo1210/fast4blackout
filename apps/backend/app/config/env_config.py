@@ -87,6 +87,11 @@ def get_config():
         return DevelopmentConfig()
     elif env == "production" or env == "prod":
         return ProductionConfig()
-    
+
+    # Any other value (a staging deploy, a typo) used to return None, which the
+    # app only noticed on the first request that read the config.
+    logger.warning(f"Unknown ENV '{env}', falling back to production settings.")
+    return ProductionConfig()
+
 config: Config = get_config()
   
