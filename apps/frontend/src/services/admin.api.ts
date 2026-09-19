@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import {
+  accountIdSchema,
   albumIdSchema,
   queueAlbumSchema,
   taskIdSchema,
@@ -201,6 +202,28 @@ export const updateCookies = createServerFn({ method: 'POST' })
     })
 
     return payload.data as { check: { valid: boolean; detail: string } }
+  })
+
+export const activateAccount = createServerFn({ method: 'POST' })
+  .inputValidator(accountIdSchema)
+  .handler(async ({ data }) => {
+    await requireAdmin()
+
+    const payload = await callBackend(
+      `/api/admin/cookies/${data.accountId}/activate`,
+      { method: 'POST' },
+    )
+
+    return payload.data as { check: { valid: boolean; detail: string } }
+  })
+
+export const deleteAccount = createServerFn({ method: 'POST' })
+  .inputValidator(accountIdSchema)
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    await callBackend(`/api/admin/cookies/${data.accountId}`, {
+      method: 'DELETE',
+    })
   })
 
 export const checkCookies = createServerFn({ method: 'POST' }).handler(

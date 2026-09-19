@@ -18,7 +18,9 @@ import type {
 import { failureScreenshotKey } from '@/services/admin.schema'
 import { makePresignedUrl } from '@/services/minio.api'
 import {
+  activateAccount,
   checkCookies,
+  deleteAccount,
   deleteAlbum,
   getAdminData,
   getTaskLogs,
@@ -39,6 +41,8 @@ export const Route = createFileRoute('/admin')({
 })
 
 const ADMIN_QUERY_KEY = ['admin', 'data']
+
+const NEW_ACCOUNT = '__new__'
 
 const STATUS_LABELS: Record<TaskStatus, string> = {
   queued: 'En attente',
@@ -126,14 +130,29 @@ function CookiesSection({
   }>
   onChanged: () => void
 }) {
-  const [name, setName] = useState('default')
+  // The scraper uses the enabled account; activation keeps a single one enabled,
+  // matching get_active_fb_account() in apps/backend/app/core/services/db.py.
+  const activeAccount = accounts.find((account) => account.enabled)
+
+  const [selected, setSelected] = useState(activeAccount?.name ?? NEW_ACCOUNT)
+  const [newName, setNewName] = useState('')
   const [cookiesJson, setCookiesJson] = useState('')
+
+  // A deleted account must not stay selected, or saving would recreate it.
+  const effectiveSelected =
+    selected === NEW_ACCOUNT || accounts.some((a) => a.name === selected)
+      ? selected
+      : (activeAccount?.name ?? NEW_ACCOUNT)
+
+  const isNewAccount = effectiveSelected === NEW_ACCOUNT
+  const targetName = isNewAccount ? newName : effectiveSelected
 
   const updateMutation = useMutation({
     mutationFn: (data: { name: string; cookiesJson: string }) =>
       updateCookies({ data }),
     onSuccess: (result) => {
       setCookiesJson('')
+      setNewName('')
       onChanged()
       if (result.check.valid) {
         toast.success(`Cookies enregistrés — ${result.check.detail}`)
@@ -142,6 +161,30 @@ function CookiesSection({
           `Cookies enregistrés mais refusés : ${result.check.detail}`,
         )
       }
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+
+  const activateMutation = useMutation({
+    mutationFn: (accountId: string) => activateAccount({ data: { accountId } }),
+    onSuccess: (result) => {
+      onChanged()
+      if (result.check.valid) {
+        toast.success(`Compte activé — ${result.check.detail}`)
+      } else {
+        toast.warning(
+          `Compte activé mais session refusée : ${result.check.detail}`,
+        )
+      }
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: (accountId: string) => deleteAccount({ data: { accountId } }),
+    onSuccess: () => {
+      onChanged()
+      toast.success('Compte supprimé.')
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -172,22 +215,49 @@ function CookiesSection({
           {accounts.map((account) => (
             <li key={account.id} className="flex items-center gap-2">
               <span className="font-medium">{account.name}</span>
-              {account.enabled ? (
+              {account.id === activeAccount?.id ? (
                 <Badge
                   variant="outline"
                   className="border-green-600/40 bg-green-600/10 text-green-700"
                 >
-                  actif
+                  utilisé par le scraper
                 </Badge>
-              ) : (
-                <Badge variant="secondary">désactivé</Badge>
-              )}
+              ) : null}
               {account.cooldownUntil ? (
                 <span className="text-muted-foreground">
                   en pause jusqu'à{' '}
                   {new Date(account.cooldownUntil).toLocaleString('fr-FR')}
                 </span>
               ) : null}
+
+              <div className="ml-auto flex gap-2">
+                {account.id === activeAccount?.id ? null : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => activateMutation.mutate(account.id)}
+                    disabled={activateMutation.isPending}
+                  >
+                    Utiliser
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Supprimer le compte « ${account.name} » et ses cookies ?`,
+                      )
+                    ) {
+                      deleteAccountMutation.mutate(account.id)
+                    }
+                  }}
+                  disabled={deleteAccountMutation.isPending}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
@@ -195,12 +265,27 @@ function CookiesSection({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="account-name">Compte</Label>
-        <Input
+        <select
           id="account-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="default"
-        />
+          value={effectiveSelected}
+          onChange={(event) => setSelected(event.target.value)}
+          className="border-input focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 text-sm shadow-xs focus-visible:ring-[3px]"
+        >
+          {accounts.map((account) => (
+            <option key={account.id} value={account.name}>
+              {account.name}
+            </option>
+          ))}
+          <option value={NEW_ACCOUNT}>➕ Nouveau compte…</option>
+        </select>
+
+        {isNewAccount ? (
+          <Input
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+            placeholder="Nom du nouveau compte"
+          />
+        ) : null}
 
         <Label htmlFor="cookies-json">
           Cookies (JSON exporté du navigateur)
@@ -215,10 +300,21 @@ function CookiesSection({
         />
       </div>
 
+      <p className="text-sm text-muted-foreground">
+        Les cookies enregistrés remplacent ceux du compte choisi, qui devient
+        celui utilisé par le scraper.
+      </p>
+
       <div className="flex gap-2">
         <Button
-          onClick={() => updateMutation.mutate({ name, cookiesJson })}
-          disabled={updateMutation.isPending || !cookiesJson.trim()}
+          onClick={() =>
+            updateMutation.mutate({ name: targetName, cookiesJson })
+          }
+          disabled={
+            updateMutation.isPending ||
+            !cookiesJson.trim() ||
+            !targetName.trim()
+          }
         >
           {updateMutation.isPending ? (
             <Loader2 className="animate-spin" />
