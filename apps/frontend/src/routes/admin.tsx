@@ -2,12 +2,21 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CheckCircle2, Loader2, RefreshCw, Trash2, XCircle } from 'lucide-react'
+import {
+  Camera,
+  CheckCircle2,
+  Loader2,
+  RefreshCw,
+  Trash2,
+  XCircle,
+} from 'lucide-react'
 import type {
   AdminAlbum,
   TaskLogLine,
   TaskStatus,
 } from '@/services/admin.schema'
+import { failureScreenshotKey } from '@/services/admin.schema'
+import { makePresignedUrl } from '@/services/minio.api'
 import {
   checkCookies,
   deleteAlbum,
@@ -388,6 +397,10 @@ function AlbumsSection({
               <p className="text-sm text-red-600">{album.task.lastError}</p>
             ) : null}
 
+            {album.task?.status === 'failed' ? (
+              <FailureScreenshot albumId={album.id} />
+            ) : null}
+
             {album.task && openTaskId === album.task.id ? (
               <TaskLogs taskId={album.task.id} onFinished={onChanged} />
             ) : null}
@@ -395,6 +408,64 @@ function AlbumsSection({
         ))}
       </ul>
     </section>
+  )
+}
+
+function FailureScreenshot({ albumId }: { albumId: number }) {
+  const [open, setOpen] = useState(false)
+  const [missing, setMissing] = useState(false)
+
+  const screenshotQuery = useQuery({
+    queryKey: ['admin', 'screenshot', albumId],
+    queryFn: () =>
+      makePresignedUrl({ data: { objectKey: failureScreenshotKey(albumId) } }),
+    enabled: open,
+    retry: false,
+  })
+
+  if (!open) {
+    return (
+      <div>
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          <Camera />
+          Voir la capture du navigateur
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-md border p-3">
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-muted-foreground">
+          Ce que le navigateur affichait au moment de l'échec
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          className="ml-auto"
+          onClick={() => setOpen(false)}
+        >
+          Masquer
+        </Button>
+      </div>
+
+      {missing || screenshotQuery.error ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Aucune capture pour cet album — l'échec est peut-être survenu avant
+          l'ouverture du navigateur.
+        </p>
+      ) : screenshotQuery.data ? (
+        <img
+          src={screenshotQuery.data}
+          alt="Capture du navigateur lors de l'échec"
+          className="mt-2 w-full rounded border"
+          onError={() => setMissing(true)}
+        />
+      ) : (
+        <Loader2 className="mt-2 size-4 animate-spin" />
+      )}
+    </div>
   )
 }
 

@@ -1,10 +1,10 @@
 from app.core.services.db import batch_insert_album_imgs, batch_update_album_imgs_url, batch_update_images_minio_keys, delete_album, delete_faces, get_album_imgs, get_albums_from_album_urls, get_expired_albums, get_faces_from_image, get_img_from_id, insert_album, touch_album, update_album_url, upsert_face_centroid, upsert_faces, upsert_image, upsert_images_faces
 from app.core.services.cookies import get_scraper_cookies
 from app.core.services.face import process_face_image_async
-from app.core.services.minio import generate_presigned_url_from_minio_key, upload_image_to_minio
+from app.core.services.minio import generate_presigned_url_from_minio_key, upload_failure_screenshot, upload_image_to_minio
 import logging
 
-from app.core.services.scrapper import get_content_from_img_url, get_imgs_from_albums, get_imgs_from_albums_async
+from app.core.services.scrapper import ScrapingError, get_content_from_img_url, get_imgs_from_albums, get_imgs_from_albums_async
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +114,11 @@ async def run_album_minio_pipeline(album: dict, album_url: str, cookies: list = 
             if not album_imgs_url:
                 raise ValueError(f"No images found for album: {album['name']}")
             logger.info(f"[album_pipeline] Step 2/6 — Scraped {len(album_imgs_url)} image URLs")
+        except ScrapingError as e:
+            if e.screenshot:
+                await upload_failure_screenshot(e.screenshot, album_id)
+            logger.error(f"[album_pipeline] Step 2/6 FAILED — Scraping failed for album {album_id}: {e}")
+            raise
         except Exception as e:
             logger.error(f"[album_pipeline] Step 2/6 FAILED — Scraping failed for album {album_id}: {e}")
             raise

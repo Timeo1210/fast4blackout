@@ -12,6 +12,34 @@ client = httpx.AsyncClient()
 
 logger = logging.getLogger(__name__)
 
+
+class ScrapingError(Exception):
+    """
+    A scraping failure, carrying what the browser was showing when it happened.
+
+    An empty result and a login wall look identical from the outside, so the
+    screenshot is often the only way to tell a rate-limited session from an
+    album that really has no photo.
+    """
+
+    def __init__(self, message: str, screenshot: bytes = None, page_url: str = None, page_title: str = None):
+        if page_url:
+            message = f"{message} | page: {page_title or 'sans titre'} — {page_url}"
+        super().__init__(message)
+        self.screenshot = screenshot
+        self.page_url = page_url
+        self.page_title = page_title
+
+
+def _capture_page_state(driver):
+    """Best effort: a browser session already gone must not mask the real error."""
+    try:
+        return driver.get_screenshot_as_png(), driver.current_url, driver.title
+    except Exception as e:
+        logger.warning(f"Could not capture the browser state: {e}")
+        return None, None, None
+
+
 def _preload_all_images(driver):
     SCROLLABLE_DIV_CLASSES = "xdt5ytf x193iq5w x6ikm8r x1odjw0f"
 
@@ -84,24 +112,42 @@ def get_imgs_from_albums(album_urls: list, cookies: list = None) -> list:
         raise
     
     driver.set_window_size(2500, 1500)
-    driver.get("https://www.facebook.com/")
-    if not cookies:
-        cookies = config.SCRAPER_COOKIES
-    for cookie in cookies:
-        driver.add_cookie(cookie)
-    driver.refresh()
+    # Without this, a page that never finishes loading hangs the WebDriver
+    # connection until its own 120s read timeout, leaving a session too broken
+    # to even screenshot.
+    driver.set_page_load_timeout(config.SCRAPER_PAGE_LOAD_TIMEOUT)
+
     try:
+        driver.get("https://www.facebook.com/")
+        if not cookies:
+            cookies = config.SCRAPER_COOKIES
+        for cookie in cookies:
+            driver.add_cookie(cookie)
+        driver.refresh()
+
         albums_img_urls = []
         for album_url in album_urls:
             logger.info(f"Scraping album: {album_url}")
             img_urls = _get_imgs_from_album(driver, album_url)
+            if not img_urls:
+                screenshot, page_url, page_title = _capture_page_state(driver)
+                raise ScrapingError(
+                    f"No image found on {album_url} — the album may be empty, or Facebook did not show it to this session",
+                    screenshot, page_url, page_title,
+                )
             albums_img_urls.append(img_urls)
-    except Exception as e:
-        logger.error(f"Error while scraping albums: {e}")
-    finally:
-        driver.quit()
 
-    return albums_img_urls
+        return albums_img_urls
+    except ScrapingError:
+        raise
+    except Exception as e:
+        screenshot, page_url, page_title = _capture_page_state(driver)
+        raise ScrapingError(f"{type(e).__name__}: {e}", screenshot, page_url, page_title) from e
+    finally:
+        try:
+            driver.quit()
+        except Exception as e:
+            logger.warning(f"Could not close the browser cleanly: {e}")
 
 def _get_imgs_from_album(driver, album_url: str) -> list:
     """
