@@ -121,3 +121,42 @@ async def upload_image_to_minio(
             raise e
 
     raise last_exception
+
+
+def failure_screenshot_key(album_id: int) -> str:
+    """
+    Where the browser capture of an album's last failure lives.
+
+    The key is derived from the album id rather than stored, so the admin can
+    look for a capture without a column to hold it, and a new attempt simply
+    overwrites the previous one.
+    """
+    return f"debug/album-{album_id}/last-failure.png"
+
+
+async def upload_failure_screenshot(screenshot: bytes, album_id: int, bucket: str = None):
+    """
+    Store the browser capture taken when scraping failed.
+
+    Returns the key, or None if it could not be stored: a debugging aid must
+    never replace the error it was meant to explain.
+    """
+    bucket_name = bucket or config.MINIO_BUCKET
+    if not bucket_name:
+        logger.warning("MinIO bucket is not configured, dropping the failure screenshot")
+        return None
+
+    minio_key = failure_screenshot_key(album_id)
+    try:
+        await run_in_threadpool(
+            get_s3_client().put_object,
+            Bucket=bucket_name,
+            Key=minio_key,
+            Body=screenshot,
+            ContentType="image/png",
+        )
+        logger.info(f"Saved the browser capture of the failure to {minio_key}")
+        return minio_key
+    except Exception as e:
+        logger.error(f"Could not save the failure screenshot for album {album_id}: {e}")
+        return None

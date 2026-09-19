@@ -36,6 +36,9 @@ class Config(BaseSettings):
     SCRAPER_COOKIES_FILE: str = os.getenv("SCRAPER_COOKIES_FILE", "cookies.json")
     SCRAPER_COOKIES: list = load_scrapper_cookies(SCRAPER_COOKIES_FILE)
     SCRAPER_HEADLESS: bool = os.getenv("SCRAPER_HEADLESS", True).lower() in ["true", "True"]
+    # Kept under the WebDriver client's own 120s read timeout, so a slow page
+    # fails as a clean Selenium timeout instead of killing the connection.
+    SCRAPER_PAGE_LOAD_TIMEOUT: int = int(os.getenv("SCRAPER_PAGE_LOAD_TIMEOUT", "90"))
 
     # freshness window: albums should be scraped at least once per this interval
     RF_FRESHNESS_DAYS: float = float(os.getenv("FRESHNESS_DAYS", "2.5"))  # 2–3 days

@@ -32,6 +32,13 @@ export type updateCookiesSchema = z.infer<typeof updateCookiesSchema>
 
 export type TaskStatus = 'queued' | 'running' | 'done' | 'failed'
 
+/**
+ * Where the backend stores the browser capture of an album's last failure.
+ * Mirrors failure_screenshot_key() in apps/backend/app/core/services/minio.py.
+ */
+export const failureScreenshotKey = (albumId: number) =>
+  `debug/album-${albumId}/last-failure.png`
+
 export type AdminAlbum = {
   id: number
   name: string
