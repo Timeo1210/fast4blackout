@@ -4,14 +4,21 @@ Add a Facebook album with MinIO upload.
 Usage:
     python add_album_minio.py "Album Name" "https://www.facebook.com/media/set/?set=oa.123&type=3"
 
-Requires:
-    BACKEND_TOKEN env var
-    API_URL env var (optional, defaults to http://localhost:8000/api)
+Requires (in the environment or in a .env file next to this script, see .env.example):
+    BACKEND_TOKEN
+    API_URL (optional, defaults to http://localhost:8000/api)
 """
 
 import sys
 import os
 import requests
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+except ImportError:
+    pass
 
 BACKEND_TOKEN = os.getenv("BACKEND_TOKEN")
 if not BACKEND_TOKEN:

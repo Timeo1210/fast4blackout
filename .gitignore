@@ -157,3 +157,7 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+# Secrets / local config
+.env
+*.pem
+apps/reverse-proxy/nginx.conf
