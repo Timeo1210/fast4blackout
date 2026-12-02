@@ -5,7 +5,7 @@ Usage:
     python add_album_minio.py "Album Name" "https://www.facebook.com/media/set/?set=oa.123&type=3"
 
 Requires:
-    BACKEND_BACKEND_TOKEN env var (or edit BACKEND_TOKEN below)
+    BACKEND_TOKEN env var
     API_URL env var (optional, defaults to http://localhost:8000/api)
 """
 
@@ -13,7 +13,9 @@ import sys
 import os
 import requests
 
-BACKEND_TOKEN = os.getenv("BACKEND_BACKEND_TOKEN", "")
+BACKEND_TOKEN = os.getenv("BACKEND_TOKEN")
+if not BACKEND_TOKEN:
+    sys.exit("BACKEND_TOKEN env var is required")
 API_URL = os.getenv("API_URL", "http://localhost:8000/api")
 print(f"Using API URL: {API_URL}")
 print(f"Using Backend Token: {'***' + BACKEND_TOKEN[-4:] if BACKEND_TOKEN else 'None'}'")
