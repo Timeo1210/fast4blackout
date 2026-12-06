@@ -4,10 +4,11 @@
 # ==========================================
 FROM node:22-alpine AS base
 
-# Enable corepack to use the correct pnpm version
+# Pin pnpm to v10: the lockfile is lockfileVersion 9.0, and unpinned corepack now pulls
+# pnpm 12, which fails the install on dependency build scripts (ERR_PNPM_IGNORED_BUILDS).
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
+RUN npm install -g pnpm@10 && pnpm --version
 
 # Set the working directory to /app for all subsequent stages
 WORKDIR /app
